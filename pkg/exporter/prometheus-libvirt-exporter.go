@@ -507,13 +507,8 @@ var (
 		libvirt_schema.DOMAIN_LAST:        "this enum value will increase over time as new events are added to the libvirt API",
 	}
 
-	additionalBlockStatName = regexp.MustCompile(`block\.(\d+)\.(.+)`)
-	bdevNameRegex           = regexp.MustCompile(`block\.(\d+)\.name`)
-	bdevMetricsRegex        = regexp.MustCompile(`block\.(\d+)\..+`)
-	bdevMetricRegexTemplate = `block\.%s\.(.+)`
-	intNameRegex            = regexp.MustCompile(`net\.(\d+)\.name`)
-	intMetricsRegex         = regexp.MustCompile(`net\.(\d+)\.(rx|tx)\.(\w+)`)
-	intMetricRegexTemplate  = `net\.%s\.(.+)`
+	blockStatName     = regexp.MustCompile(`^block\.(\d+)\.(.+)$`)
+	interfaceStatName = regexp.MustCompile(`^net\.(\d+)\.(.+)$`)
 )
 
 type collectFunc func(ch chan<- prometheus.Metric, l *libvirt.Libvirt, domain domainMeta, promLabels []string, logger *slog.Logger, timeout time.Duration) (err error, hasTimedOut bool)
@@ -535,6 +530,7 @@ type domainMeta struct {
 
 	libvirtDomain libvirt.Domain
 	libvirtSchema libvirt_schema.Domain
+	stats         []libvirt.DomainStatsRecord // Shared only within one CollectDomain call.
 }
 
 // LibvirtExporter implements a Prometheus exporter for libvirt state.
@@ -565,7 +561,7 @@ func NewLibvirtExporter(uri string, driver libvirt.ConnectURI, logger *slog.Logg
 	}, nil
 }
 
-// DomainsFromLibvirt retrives all domains from the libvirt socket and enriches them with some meta information.
+// DomainsFromLibvirt retrieves all domains from the libvirt socket and enriches them with some meta information.
 func DomainsFromLibvirt(l *libvirt.Libvirt, logger *slog.Logger) ([]domainMeta, error) {
 	domains, _, err := l.ConnectListAllDomains(1, 0)
 	if err != nil {
@@ -573,38 +569,45 @@ func DomainsFromLibvirt(l *libvirt.Libvirt, logger *slog.Logger) ([]domainMeta, 
 		return nil, err
 	}
 
-	lvDomains := make([]domainMeta, len(domains))
-	for idx, domain := range domains {
-		xmlDesc, err := l.DomainGetXMLDesc(domain, 0)
-		if err != nil {
-			logger.Error("failed to DomainGetXMLDesc", "domain", domain.Name, "msg", err)
-			continue
+	lvDomains := make([]domainMeta, 0, len(domains))
+	for _, domain := range domains {
+		if meta, err := loadDomainMeta(l, domain, logger); err == nil {
+			lvDomains = append(lvDomains, meta)
 		}
-		var libvirtSchema libvirt_schema.Domain
-		if err = xml.Unmarshal([]byte(xmlDesc), &libvirtSchema); err != nil {
-			logger.Error("failed to unmarshal domain", "domain", domain.Name, "msg", err)
-			continue
-		}
+	}
+	return lvDomains, nil
+}
 
-		lvDomains[idx].libvirtDomain = domain
-		lvDomains[idx].libvirtSchema = libvirtSchema
-
-		lvDomains[idx].domainName = domain.Name
-		lvDomains[idx].instanceName = libvirtSchema.Metadata.NovaInstance.Name
-		lvDomains[idx].instanceId = libvirtSchema.UUID
-		lvDomains[idx].flavorName = libvirtSchema.Metadata.NovaInstance.Flavor.FlavorName
-		lvDomains[idx].os_type_arch = libvirtSchema.OSMetadata.Type.Arch
-		lvDomains[idx].os_type_machine = libvirtSchema.OSMetadata.Type.Machine
-		lvDomains[idx].os_type = libvirtSchema.OSMetadata.Type.Value
-
-		lvDomains[idx].userName = libvirtSchema.Metadata.NovaInstance.Owner.User.UserName
-		lvDomains[idx].userId = libvirtSchema.Metadata.NovaInstance.Owner.User.UserId
-
-		lvDomains[idx].projectName = libvirtSchema.Metadata.NovaInstance.Owner.Project.ProjectName
-		lvDomains[idx].projectId = libvirtSchema.Metadata.NovaInstance.Owner.Project.ProjectId
+func loadDomainMeta(l *libvirt.Libvirt, domain libvirt.Domain, logger *slog.Logger) (domainMeta, error) {
+	xmlDesc, err := l.DomainGetXMLDesc(domain, 0)
+	if err != nil {
+		logger.Error("failed to DomainGetXMLDesc", "domain", domain.Name, "msg", err)
+		return domainMeta{}, err
+	}
+	var libvirtSchema libvirt_schema.Domain
+	if err = xml.Unmarshal([]byte(xmlDesc), &libvirtSchema); err != nil {
+		logger.Error("failed to unmarshal domain", "domain", domain.Name, "msg", err)
+		return domainMeta{}, err
 	}
 
-	return lvDomains, nil
+	var meta domainMeta
+	meta.libvirtDomain = domain
+	meta.libvirtSchema = libvirtSchema
+
+	meta.domainName = domain.Name
+	meta.instanceName = libvirtSchema.Metadata.NovaInstance.Name
+	meta.instanceId = libvirtSchema.UUID
+	meta.flavorName = libvirtSchema.Metadata.NovaInstance.Flavor.FlavorName
+	meta.os_type_arch = libvirtSchema.OSMetadata.Type.Arch
+	meta.os_type_machine = libvirtSchema.OSMetadata.Type.Machine
+	meta.os_type = libvirtSchema.OSMetadata.Type.Value
+
+	meta.userName = libvirtSchema.Metadata.NovaInstance.Owner.User.UserName
+	meta.userId = libvirtSchema.Metadata.NovaInstance.Owner.User.UserId
+
+	meta.projectName = libvirtSchema.Metadata.NovaInstance.Owner.Project.ProjectName
+	meta.projectId = libvirtSchema.Metadata.NovaInstance.Owner.Project.ProjectId
+	return meta, nil
 }
 
 // Collect scrapes Prometheus metrics from libvirt.
@@ -649,7 +652,7 @@ func CollectFromLibvirt(ch chan<- prometheus.Metric, uri string, driver libvirt.
 
 	// get all domains
 	// see https://libvirt.org/html/libvirt-libvirt-domain.html
-	domains, err := DomainsFromLibvirt(l, logger)
+	domains, _, err := l.ConnectListAllDomains(1, 0)
 	if err != nil {
 		logger.Error("failed to retrieve domains from Libvirt", "msg", err)
 		return err
@@ -670,7 +673,7 @@ func CollectFromLibvirt(ch chan<- prometheus.Metric, uri string, driver libvirt.
 	}
 
 	// create a buffered channel for domains and pools
-	domainChan := make(chan domainMeta, len(domains))
+	domainChan := make(chan libvirt.Domain, len(domains))
 	poolChan := make(chan libvirt.StoragePool, len(pools))
 
 	for _, domain := range domains {
@@ -686,7 +689,12 @@ func CollectFromLibvirt(ch chan<- prometheus.Metric, uri string, driver libvirt.
 		defer wg.Done()
 		for {
 			select {
-			case domain := <-domainChan:
+			case raw := <-domainChan:
+				// Fetch XML under the same concurrency limit as the stats calls.
+				domain, err := loadDomainMeta(l, raw, logger)
+				if err != nil {
+					continue
+				}
 				if err, hasTimedOut := CollectDomain(ch, l, domain, logger, timeout); err != nil {
 					logger.Error("failed to collect domain", "domain", domain.domainName, "msg", err)
 					if hasTimedOut {
@@ -833,6 +841,12 @@ func CollectDomain(ch chan<- prometheus.Metric, l *libvirt.Libvirt, domain domai
 		return nil, false
 	}
 
+	const groups = libvirt.DomainStatsBlock | libvirt.DomainStatsInterface | libvirt.DomainStatsBalloon | libvirt.DomainStatsVCPU
+	domain.stats, err, hasTimedOut = getDomainStats(l, domain, groups, timeout)
+	if err != nil {
+		return err, hasTimedOut
+	}
+
 	for _, collectFunc := range []collectFunc{CollectDomainBlockDeviceInfo, CollectDomainNetworkInfo, CollectDomainJobInfo, CollectDomainMemoryStatInfo, CollectDomainVCPUInfo} {
 		if err, hasTimedOut = collectFunc(ch, l, domain, promLabels, logger, timeout); err != nil {
 			logger.Error("failed to collect some domain info", "domain", domain.libvirtDomain.Name, "msg", err)
@@ -904,27 +918,34 @@ func GenerateAdditionalBlockMetrics(ch chan<- prometheus.Metric, prometheusDiskL
 
 }
 
-func connectGetAllDomainStats(l *libvirt.Libvirt, domain domainMeta, flag libvirt.DomainStatsTypes, chRes chan<- DomainStatsRecord) {
-	var data DomainStatsRecord
-
-	data.DomainStatsRecord, data.err = l.ConnectGetAllDomainStats([]libvirt.Domain{domain.libvirtDomain}, uint32(flag), uint32(libvirt.ConnectGetAllDomainsStatsNowait))
-	chRes <- data
+func getDomainStats(l *libvirt.Libvirt, domain domainMeta, groups libvirt.DomainStatsTypes, timeout time.Duration) ([]libvirt.DomainStatsRecord, error, bool) {
+	// Individual collectors can also be called without a shared snapshot.
+	if domain.stats != nil {
+		return domain.stats, nil, false
+	}
+	result := make(chan DomainStatsRecord, 1)
+	go func() {
+		records, err := l.ConnectGetAllDomainStats([]libvirt.Domain{domain.libvirtDomain}, uint32(groups), uint32(libvirt.ConnectGetAllDomainsStatsNowait))
+		result <- DomainStatsRecord{DomainStatsRecord: records, err: err}
+	}()
+	select {
+	case res := <-result:
+		if res.err != nil {
+			return nil, res.err, false
+		}
+		if len(res.DomainStatsRecord) == 0 {
+			return nil, fmt.Errorf("no domain stats available"), false
+		}
+		return res.DomainStatsRecord, nil, false
+	case <-time.After(timeout):
+		return nil, fmt.Errorf("call to ConnectGetAllDomainStats has timed out"), true
+	}
 }
 
 func CollectAdditionalDomainBlockDeviceInfo(ch chan<- prometheus.Metric, l *libvirt.Libvirt, domain domainMeta, promLabels []string, logger *slog.Logger, timeout time.Duration) (err error, hasTimedOut bool) {
-	var data []libvirt.DomainStatsRecord
-
-	chRes := make(chan DomainStatsRecord, 1)
-	go connectGetAllDomainStats(l, domain, libvirt.DomainStatsBlock, chRes)
-
-	select {
-	case res := <-chRes:
-		if res.err != nil {
-			return res.err, false
-		}
-		data = res.DomainStatsRecord
-	case <-time.After(timeout):
-		return fmt.Errorf("call to ConnectGetAllDomainStats with DomainStatsBlock flag has timed out"), true
+	data, err, hasTimedOut := getDomainStats(l, domain, libvirt.DomainStatsBlock, timeout)
+	if err != nil {
+		return err, hasTimedOut
 	}
 
 	domainBlockStats := data[0]
@@ -933,7 +954,7 @@ func CollectAdditionalDomainBlockDeviceInfo(ch chan<- prometheus.Metric, l *libv
 	var capacityFound, flushRequestsFound, flushTimesFound, readTimeFound, writeTimeFound, allocationFound, physicalFound bool
 	var prometheusDiskLabels []string
 	for _, param := range domainBlockStats.Params {
-		if matches := additionalBlockStatName.FindStringSubmatch(param.Field); matches != nil {
+		if matches := blockStatName.FindStringSubmatch(param.Field); matches != nil {
 			if statsIndex != "no_stats" && statsIndex != matches[1] {
 				GenerateAdditionalBlockMetrics(ch, prometheusDiskLabels, capacity, flushRequests, flushTimes, readTime, writeTime, allocation, physical,
 					capacityFound, flushRequestsFound, flushTimesFound, readTimeFound, writeTimeFound, allocationFound, physicalFound)
@@ -973,24 +994,9 @@ func CollectAdditionalDomainBlockDeviceInfo(ch chan<- prometheus.Metric, l *libv
 }
 
 func CollectDomainBlockDeviceInfo(ch chan<- prometheus.Metric, l *libvirt.Libvirt, domain domainMeta, promLabels []string, logger *slog.Logger, timeout time.Duration) (err error, hasTimedOut bool) {
-	var data []libvirt.DomainStatsRecord
-
-	chRes := make(chan DomainStatsRecord, 1)
-
-	go connectGetAllDomainStats(l, domain, libvirt.DomainStatsBlock, chRes)
-
-	select {
-	case res := <-chRes:
-		if res.err != nil {
-			return res.err, false
-		}
-		data = res.DomainStatsRecord
-	case <-time.After(timeout):
-		return fmt.Errorf("call to ConnectGetAllDomainStats with DomainStatsBlock flag has timed out"), true
-	}
-
-	if len(data) == 0 {
-		return fmt.Errorf("no block stats available"), false
+	data, err, hasTimedOut := getDomainStats(l, domain, libvirt.DomainStatsBlock, timeout)
+	if err != nil {
+		return err, hasTimedOut
 	}
 
 	domainStatBlock := data[0]
@@ -1001,23 +1007,18 @@ func CollectDomainBlockDeviceInfo(ch chan<- prometheus.Metric, l *libvirt.Libvir
 		var rRdReq, rRdBytes, rWrReq, rWrBytes uint64
 		var rRdReqFound, rRdBytesFound, rWrReqFound, rWrBytesFound bool
 
-		bdev_name := bdevNameRegex
-		bdev_metrics := bdevMetricsRegex
 		var bdevIdx string
 		for _, param := range domainStatBlock.Params {
-			switch {
-			case bdev_name.MatchString(param.Field):
-				// We have a match for the block device name
-				match := bdev_name.FindStringSubmatch(param.Field)
-
+			match := blockStatName.FindStringSubmatch(param.Field)
+			if match == nil {
+				continue
+			}
+			if match[2] == "name" {
 				if param.Value.I.(string) == disk.Target.Device {
 					bdevIdx = match[1]
 				}
-			case len(bdevIdx) > 0 && bdev_metrics.FindStringSubmatch(param.Field)[1] == bdevIdx:
-				// We have a match for the block device index
-				bdev_metric := regexp.MustCompile(fmt.Sprintf(bdevMetricRegexTemplate, bdevIdx))
-				metric := bdev_metric.FindStringSubmatch(param.Field)
-				switch metric[1] {
+			} else if match[1] == bdevIdx {
+				switch match[2] {
 				case "rd.bytes":
 					rRdBytes, rRdBytesFound = param.Value.I.(uint64), true
 				case "rd.reqs":
@@ -1215,6 +1216,7 @@ func CollectDomainBlockDeviceInfo(ch chan<- prometheus.Metric, l *libvirt.Libvir
 			promDiskInfoLabels...)
 	}
 
+	domain.stats = data
 	if err, hasTimedOut := CollectAdditionalDomainBlockDeviceInfo(ch, l, domain, promLabels, logger, timeout); err != nil {
 		return err, hasTimedOut
 	}
@@ -1223,20 +1225,9 @@ func CollectDomainBlockDeviceInfo(ch chan<- prometheus.Metric, l *libvirt.Libvir
 }
 
 func CollectDomainNetworkInfo(ch chan<- prometheus.Metric, l *libvirt.Libvirt, domain domainMeta, promLabels []string, logger *slog.Logger, timeout time.Duration) (err error, hasTimedOut bool) {
-	var data []libvirt.DomainStatsRecord
-
-	chRes := make(chan DomainStatsRecord, 1)
-
-	go connectGetAllDomainStats(l, domain, libvirt.DomainStatsInterface, chRes)
-
-	select {
-	case res := <-chRes:
-		if res.err != nil {
-			return res.err, false
-		}
-		data = res.DomainStatsRecord
-	case <-time.After(timeout):
-		return fmt.Errorf("call to ConnectGetAllDomainStats with DomainStatsInterface flag has timed out"), true
+	data, err, hasTimedOut := getDomainStats(l, domain, libvirt.DomainStatsInterface, timeout)
+	if err != nil {
+		return err, hasTimedOut
 	}
 
 	domainStatsInterface := data[0]
@@ -1247,23 +1238,18 @@ func CollectDomainNetworkInfo(ch chan<- prometheus.Metric, l *libvirt.Libvirt, d
 		var rRxBytes, rRxPackets, rRxErrs, rRxDrop, rTxBytes, rTxPackets, rTxErrs, rTxDrop uint64
 		var rRxBytesFound, rRxPacketsFound, rRxErrsFound, rRxDropFound, rTxBytesFound, rTxPacketsFound, rTxErrsFound, rTxDropFound bool
 
-		int_name := intNameRegex
-		int_metrics := intMetricsRegex
 		var intIdx string
 		for _, param := range domainStatsInterface.Params {
-			switch {
-			case int_name.MatchString(param.Field):
-				// We have a match for the interface name
-				match := int_name.FindStringSubmatch(param.Field)
-
+			match := interfaceStatName.FindStringSubmatch(param.Field)
+			if match == nil {
+				continue
+			}
+			if match[2] == "name" {
 				if param.Value.I.(string) == iface.Target.Device {
 					intIdx = match[1]
 				}
-			case len(intIdx) > 0 && int_metrics.FindStringSubmatch(param.Field)[1] == intIdx:
-				// We have a match for the interface index
-				int_metric := regexp.MustCompile(fmt.Sprintf(intMetricRegexTemplate, intIdx))
-				metric := int_metric.FindStringSubmatch(param.Field)
-				switch metric[1] {
+			} else if match[1] == intIdx {
+				switch match[2] {
 				case "rx.bytes":
 					rRxBytes, rRxBytesFound = param.Value.I.(uint64), true
 				case "rx.pkts":
@@ -1474,20 +1460,9 @@ func CollectDomainJobInfo(ch chan<- prometheus.Metric, l *libvirt.Libvirt, domai
 }
 
 func CollectDomainMemoryStatInfo(ch chan<- prometheus.Metric, l *libvirt.Libvirt, domain domainMeta, promLabels []string, logger *slog.Logger, timeout time.Duration) (err error, hasTimedOut bool) {
-	var data []libvirt.DomainStatsRecord
-
-	chRes := make(chan DomainStatsRecord, 1)
-
-	go connectGetAllDomainStats(l, domain, libvirt.DomainStatsBalloon, chRes)
-
-	select {
-	case res := <-chRes:
-		if res.err != nil {
-			return res.err, false
-		}
-		data = res.DomainStatsRecord
-	case <-time.After(timeout):
-		return fmt.Errorf("call to ConnectGetAllDomainStats with DomainStatsBalloon flag has timed out"), true
+	data, err, hasTimedOut := getDomainStats(l, domain, libvirt.DomainStatsBalloon, timeout)
+	if err != nil {
+		return err, hasTimedOut
 	}
 
 	domainStatsMemory := data[0]
@@ -1592,20 +1567,9 @@ func CollectDomainMemoryStatInfo(ch chan<- prometheus.Metric, l *libvirt.Libvirt
 }
 
 func CollectDomainVCPUInfo(ch chan<- prometheus.Metric, l *libvirt.Libvirt, domain domainMeta, promLabels []string, logger *slog.Logger, timeout time.Duration) (err error, hasTimedOut bool) {
-	var data []libvirt.DomainStatsRecord
-
-	chRes := make(chan DomainStatsRecord, 1)
-
-	go connectGetAllDomainStats(l, domain, libvirt.DomainStatsVCPU, chRes)
-
-	select {
-	case res := <-chRes:
-		if res.err != nil {
-			return res.err, false
-		}
-		data = res.DomainStatsRecord
-	case <-time.After(timeout):
-		return fmt.Errorf("call to ConnectGetAllDomainStats with DomainStatsVCPU flag has timed out"), true
+	data, err, hasTimedOut := getDomainStats(l, domain, libvirt.DomainStatsVCPU, timeout)
+	if err != nil {
+		return err, hasTimedOut
 	}
 
 	current := regexp.MustCompile("vcpu.current")
