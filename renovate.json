@@ -1,6 +1,17 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
-    "config:recommended"
+    "config:recommended",
+    "security:gomodIndirectSecurityUpdates"
+  ],
+  "packageRules": [
+    {
+      "description": "Group all non-major Go module updates into a single PR",
+      "matchManagers": ["gomod"],
+      "matchDepTypes": ["require", "indirect"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "go modules (minor and patch)",
+      "groupSlug": "gomod-minor-patch"
+    }
   ]
 }
