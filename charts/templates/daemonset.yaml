@@ -23,6 +23,10 @@ spec:
           readOnlyRootFilesystem: false
         image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
         imagePullPolicy: {{ .Values.image.pullPolicy }}
+        {{- with .Values.domainLabels }}
+        args:
+          - {{ printf "--exporter.domain-labels=%s" (join "," .) | quote }}
+        {{- end }}
         volumeMounts:
           - name: libvirt-sock
             mountPath: /var/run/libvirt
