@@ -55,6 +55,10 @@ You can configure the exporter using command-line flags:
   Adapt libvirtd `max_client_requests` according to the value chosen here
   Default: `4`
 
+- `--exporter.domain-labels`
+  Comma-separated list of [metadata labels](#optional-domain-labels) to add to every per-domain metric.
+  Default: none.
+
 - `--web.telemetry-path`
   Path under which to expose metrics.
   Default: `/metrics`
@@ -69,6 +73,34 @@ For a full list of options, run:
 ./prometheus-libvirt-exporter --help
 ```
 
+### Optional domain labels
+
+Without `--exporter.domain-labels`, the exporter keeps the original metric names and labels,
+even when Nova metadata is present. `project_id` remains on `libvirt_domain_openstack_info` only.
+
+To add `project_id` to every VM metric on an OpenStack compute node, start the exporter with:
+
+```sh
+./prometheus-libvirt-exporter --exporter.domain-labels=project_id
+```
+
+For example, to sum the number of virtual CPUs per project:
+
+```promql
+sum by (project_id) (libvirt_domain_info_virtual_cpus{project_id!=""})
+```
+
+You can select multiple labels, e.g. `--exporter.domain-labels=project_id,os_type_arch`.
+The values come from the same domain XML fields as these info metrics:
+
+- `libvirt_domain_info`: `os_type`, `os_type_arch`, `os_type_machine`
+- `libvirt_domain_openstack_info`: `instance_name`, `instance_id`, `flavor_name`, `user_name`, `user_id`, `project_name`, `project_id`
+
+Only metrics with a `domain` label change. Host metrics, the domain count and storage pool metrics are unaffected.
+Missing metadata produces an empty value, such as `project_id=""` for a VM without Nova metadata.
+Info metrics retain their original labels without duplicates. Unknown or repeated label names cause a startup error.
+Choose stable labels: changing a label value creates a new time series for each affected metric.
+
 ### Prometheus Configuration
 
 Add a scrape job to your Prometheus configuration:
@@ -81,6 +113,9 @@ scrape_configs:
 ```
 ## Helm Chart
 The chart configuration is done in the `values.yaml` file.
+
+To enable [optional domain labels](#optional-domain-labels), set `domainLabels: [project_id]`
+and select an image that supports `--exporter.domain-labels`. The default empty list passes no extra arguments.
 
 ```bash
 # clone the project

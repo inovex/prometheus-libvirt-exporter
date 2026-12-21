@@ -14,4 +14,4 @@ COPY --from=builder app/prometheus-libvirt-exporter usr/bin/prometheus-libvirt-e
 # Default listen on port 9177
 EXPOSE 9177
 # Start
-CMD ["usr/bin/prometheus-libvirt-exporter"]
+ENTRYPOINT ["/usr/bin/prometheus-libvirt-exporter"]
