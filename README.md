@@ -55,6 +55,10 @@ You can configure the exporter using command-line flags:
   Adapt libvirtd `max_client_requests` according to the value chosen here  
   Default: `4`
 
+- `--exporter.domain-labels`
+  Comma-separated list of [metadata labels](#optional-domain-labels) to add to every per-domain metric.
+  Default: none.
+
 - `--web.telemetry-path`  
   Path under which to expose metrics.  
   Default: `/metrics`
@@ -68,6 +72,36 @@ For a full list of options, run:
 ```sh
 ./prometheus-libvirt-exporter --help
 ```
+
+### Optional domain labels
+
+By default, `libvirt_domain_openstack_info` includes `project_id` and `hostname`.
+The `hostname` label identifies the compute host reported by libvirt, not the guest or the
+exporter container. For example, `compute-04.cloud.example.org` becomes `hostname="compute-04"`.
+If the lookup fails, the label is empty and collection continues.
+
+To add `project_id` to every VM metric on an OpenStack compute node, start the exporter with:
+
+```sh
+./prometheus-libvirt-exporter --exporter.domain-labels=project_id
+```
+
+For example, to sum the number of virtual CPUs per project:
+
+```promql
+sum by (project_id) (libvirt_domain_info_virtual_cpus{project_id!=""})
+```
+
+You can select multiple labels, e.g. `--exporter.domain-labels=project_id,os_type_arch`.
+The available labels come from these info metrics:
+
+- `libvirt_domain_info`: `os_type`, `os_type_arch`, `os_type_machine`
+- `libvirt_domain_openstack_info`: `instance_name`, `instance_id`, `flavor_name`, `user_name`, `user_id`, `project_name`, `project_id`, `hostname`
+
+Only metrics with a `domain` label change. Host metrics, the domain count and storage pool metrics are unaffected.
+Missing metadata produces an empty value, such as `project_id=""` for a VM without Nova metadata.
+Info metrics retain their original labels without duplicates. Unknown or repeated label names cause a startup error.
+Choose stable labels: changing a label value creates a new time series for each affected metric.
 
 ### Prometheus Configuration
 
@@ -104,7 +138,7 @@ This release provides a set of assets for the prometheus-libvirt-exporter. It in
 | libvirt_versions_info                                 | "hypervisor_running", "libvirtd_running"                                                                                                      | Versions of the running hypervisor (e.g. QEMU) and of the libvirt daemon as labels                                                                                                       |
 | libvirt_domains                                       |                                                                                                                                               | number of domains                                                                                                                                                                        |
 | libvirt_domain_timed_out                              | "domain"                                                                                                                                      | Whether scraping libvirt's domain metrics has timed out|
-| libvirt_domain_openstack_info                         | "domain", "instance_name", "instance_id", "flavor_name", "user_name", "user_id", "project_name", "project_id"                                 | Aggregated OpenStack metadata as labels                                                                                                                                                  |
+| libvirt_domain_openstack_info                         | "domain", "instance_name", "instance_id", "flavor_name", "user_name", "user_id", "project_name", "project_id", "hostname"                     | OpenStack metadata and short compute hostname as labels                                                                                                                                  |
 | libvirt_domain_info                                   | "domain", "os_type", "os_type_machine", "os_type_arch"                                                                                        | e.g. os (operating system booting) settings as labels                                                                                                                                    |
 | libvirt_domain_info_state                             | "domain", "state_desc"                                                                                                                        | Code of the domain state,include state description                                                                                                                                       |
 | libvirt_domain_info_maximum_memory_bytes              | "domain"                                                                                                                                      | Maximum allowed memory of the domain                                                                                                                                                     |
@@ -237,7 +271,7 @@ libvirt_domain_memory_stats_last_update_timestamp_seconds{domain="domaintest1"} 
 libvirt_domain_memory_stats_last_update_timestamp_seconds{domain="domaintest2"} 1.74827013e+09
 libvirt_domain_memory_stats_maximum_bytes{domain="domaintest1"} 1.073741824e+09
 libvirt_domain_memory_stats_maximum_bytes{domain="domaintest2"} 4.294967296e+09
-libvirt_domain_openstack_info{domain="instance-0001e06e",flavor_name="z1.4xlarge",instance_id="a12423b02-4a36-4530-bf25-acb8ba80b1b1",instance_name="openstackInstanceName",project_id="hghngfhbf45435352353623gvfegt352",project_name="openstackProjectName",user_id="",user_name="openstackUserName"} 1
+libvirt_domain_openstack_info{domain="instance-0001e06e",flavor_name="z1.4xlarge",hostname="compute-04",instance_id="a12423b02-4a36-4530-bf25-acb8ba80b1b1",instance_name="openstackInstanceName",project_id="hghngfhbf45435352353623gvfegt352",project_name="openstackProjectName",user_id="",user_name="openstackUserName"} 1
 libvirt_domain_vcpu_current{domain="instance-00000131"} 2
 libvirt_domain_vcpu_delay_seconds_total{domain="instance-00000131",vcpu="0"} 6309719178
 libvirt_domain_vcpu_maximum{domain="instance-00000131"} 2

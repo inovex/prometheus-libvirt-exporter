@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"strings"
 	"sync"
 	"time"
 
@@ -25,7 +26,7 @@ var (
 		nil,
 		nil)
 
-	libvirtDomainTimedOutDesc = prometheus.NewDesc(
+	libvirtDomainTimedOutDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain", "timed_out"),
 		"Whether scraping libvirt's domain metrics has timed out.",
 		[]string{"domain"},
@@ -44,401 +45,401 @@ var (
 		nil)
 
 	//domain info
-	libvirtDomainState = prometheus.NewDesc(
+	libvirtDomainState = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_info", "state"),
 		"Code of the domain state",
 		[]string{"domain", "state_desc"},
 		nil)
-	libvirtDomainInfoMaxMemDesc = prometheus.NewDesc(
+	libvirtDomainInfoMaxMemDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_info", "maximum_memory_bytes"),
 		"Maximum allowed memory of the domain, in bytes.",
 		[]string{"domain"},
 		nil)
-	libvirtDomainInfoMemoryDesc = prometheus.NewDesc(
+	libvirtDomainInfoMemoryDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_info", "memory_usage_bytes"),
 		"Memory usage of the domain, in bytes.",
 		[]string{"domain"},
 		nil)
-	libvirtDomainInfoNrVirtCpuDesc = prometheus.NewDesc(
+	libvirtDomainInfoNrVirtCpuDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_info", "virtual_cpus"),
 		"Number of virtual CPUs for the domain.",
 		[]string{"domain"},
 		nil)
-	libvirtDomainInfoCpuTimeDesc = prometheus.NewDesc(
+	libvirtDomainInfoCpuTimeDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_info", "cpu_time_seconds_total"),
 		"Amount of CPU time used by the domain, in seconds.",
 		[]string{"domain"},
 		nil)
 
 	//domain job info
-	libvirtDomainJobTypeDesc = prometheus.NewDesc(
+	libvirtDomainJobTypeDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_job_info", "type"),
 		"Code of the domain job type",
 		[]string{"domain"},
 		nil)
-	libvirtDomainJobTimeElapsedDesc = prometheus.NewDesc(
+	libvirtDomainJobTimeElapsedDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_job_info", "time_elapsed_seconds"),
 		"Time elapsed since the start of the domain job",
 		[]string{"domain"},
 		nil)
-	libvirtDomainJobTimeRemainingDesc = prometheus.NewDesc(
+	libvirtDomainJobTimeRemainingDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_job_info", "time_remaining_seconds"),
 		"Time remaining until the end of the domain job",
 		[]string{"domain"},
 		nil)
-	libvirtDomainJobDataTotalDesc = prometheus.NewDesc(
+	libvirtDomainJobDataTotalDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_job_info", "data_total_bytes"),
 		"Data total of the domain job",
 		[]string{"domain"},
 		nil)
-	libvirtDomainJobDataProcessedDesc = prometheus.NewDesc(
+	libvirtDomainJobDataProcessedDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_job_info", "data_processed_bytes"),
 		"Data processed of the domain job",
 		[]string{"domain"},
 		nil)
-	libvirtDomainJobDataRemainingDesc = prometheus.NewDesc(
+	libvirtDomainJobDataRemainingDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_job_info", "data_remaining_bytes"),
 		"Data remaining of the domain job",
 		[]string{"domain"},
 		nil)
-	libvirtDomainJobMemTotalDesc = prometheus.NewDesc(
+	libvirtDomainJobMemTotalDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_job_info", "memory_total_bytes"),
 		"Memory total of the domain job",
 		[]string{"domain"},
 		nil)
-	libvirtDomainJobMemProcessedDesc = prometheus.NewDesc(
+	libvirtDomainJobMemProcessedDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_job_info", "memory_processed_bytes"),
 		"Memory processed of the domain job",
 		[]string{"domain"},
 		nil)
-	libvirtDomainJobMemRemainingDesc = prometheus.NewDesc(
+	libvirtDomainJobMemRemainingDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_job_info", "memory_remaining_bytes"),
 		"Memory remaining of the domain job",
 		[]string{"domain"},
 		nil)
-	libvirtDomainJobFileTotalDesc = prometheus.NewDesc(
+	libvirtDomainJobFileTotalDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_job_info", "file_total_bytes"),
 		"File total of the domain job",
 		[]string{"domain"},
 		nil)
-	libvirtDomainJobFileProcessedDesc = prometheus.NewDesc(
+	libvirtDomainJobFileProcessedDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_job_info", "file_processed_bytes"),
 		"File processed of the domain job",
 		[]string{"domain"},
 		nil)
-	libvirtDomainJobFileRemainingDesc = prometheus.NewDesc(
+	libvirtDomainJobFileRemainingDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_job_info", "file_remaining_bytes"),
 		"File remaining of the domain job",
 		[]string{"domain"},
 		nil)
 
 	//domain memory stats
-	libvirtDomainMemoryStatsCurrentBalloonBytesDesc = prometheus.NewDesc(
+	libvirtDomainMemoryStatsCurrentBalloonBytesDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_memory_stats", "current_balloon_bytes"),
 		"Current balloon value (in bytes).",
 		[]string{"domain"},
 		nil)
-	libvirtDomainMemoryStatsMaximumBytesDesc = prometheus.NewDesc(
+	libvirtDomainMemoryStatsMaximumBytesDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_memory_stats", "maximum_bytes"),
 		"Maximum memory used by the domain (the maximum amount of memory that can be used by the domain)",
 		[]string{"domain"},
 		nil)
-	libvirtDomainMemoryStatsSwapInBytesDesc = prometheus.NewDesc(
+	libvirtDomainMemoryStatsSwapInBytesDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_memory_stats", "swap_in_bytes"),
 		"Memory swapped in for this domain(the total amount of data read from swap space)",
 		[]string{"domain"},
 		nil)
-	libvirtDomainMemoryStatsSwapOutBytesDesc = prometheus.NewDesc(
+	libvirtDomainMemoryStatsSwapOutBytesDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_memory_stats", "swap_out_bytes"),
 		"Memory swapped out for this domain (the total amount of memory written out to swap space)",
 		[]string{"domain"},
 		nil)
-	libvirtDomainMemoryStatsMajorFaultTotalDesc = prometheus.NewDesc(
+	libvirtDomainMemoryStatsMajorFaultTotalDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_memory_stats", "major_fault_total"),
 		"Page faults occur when a process makes a valid access to virtual memory that is not available. "+
 			"When servicing the page fault, if disk IO is required, it is considered a major fault.",
 		[]string{"domain"},
 		nil)
-	libvirtDomainMemoryStatsMinorFaultTotalDesc = prometheus.NewDesc(
+	libvirtDomainMemoryStatsMinorFaultTotalDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_memory_stats", "minor_fault_total"),
 		"Page faults occur when a process makes a valid access to virtual memory that is not available. "+
 			"When servicing the page not fault, if disk IO is required, it is considered a minor fault.",
 		[]string{"domain"},
 		nil)
-	libvirtDomainMemoryStatsUnusedBytesDesc = prometheus.NewDesc(
+	libvirtDomainMemoryStatsUnusedBytesDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_memory_stats", "unused_bytes"),
 		"Memory unused by the domain",
 		[]string{"domain"},
 		nil)
-	libvirtDomainMemoryStatsAvailableInBytesDesc = prometheus.NewDesc(
+	libvirtDomainMemoryStatsAvailableInBytesDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_memory_stats", "available_bytes"),
 		"Memory available to the domain",
 		[]string{"domain"},
 		nil)
-	libvirtDomainMemoryStatsUsableBytesDesc = prometheus.NewDesc(
+	libvirtDomainMemoryStatsUsableBytesDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_memory_stats", "usable_bytes"),
 		"Memory usable by the domain (corresponds to 'Available' in /proc/meminfo)",
 		[]string{"domain"},
 		nil)
-	libvirtDomainMemoryStatsLastUpdateDesc = prometheus.NewDesc(
+	libvirtDomainMemoryStatsLastUpdateDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_memory_stats", "last_update_timestamp_seconds"),
 		"Last time the memory stats were updated for this domain, in seconds since epoch.",
 		[]string{"domain"},
 		nil)
-	libvirtDomainMemoryStatsDiskCachesBytesDesc = prometheus.NewDesc(
+	libvirtDomainMemoryStatsDiskCachesBytesDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_memory_stats", "disk_caches_bytes"),
 		"Memory used by disk caches for this domain",
 		[]string{"domain"},
 		nil)
-	libvirtDomainMemoryStatsHugeTLBPageAllocTotalDesc = prometheus.NewDesc(
+	libvirtDomainMemoryStatsHugeTLBPageAllocTotalDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_memory_stats", "hugetlb_pgalloc_total"),
 		"The number of successful huge page allocations from inside the domain via virtio balloon",
 		[]string{"domain"},
 		nil)
-	libvirtDomainMemoryStatsHugeTLBPageFailTotalDesc = prometheus.NewDesc(
+	libvirtDomainMemoryStatsHugeTLBPageFailTotalDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_memory_stats", "hugetlb_pgfail_total"),
 		"The number of failed huge page allocations from inside the domain via virtio balloon",
 		[]string{"domain"},
 		nil)
-	libvirtDomainMemoryStatsRssBytesDesc = prometheus.NewDesc(
+	libvirtDomainMemoryStatsRssBytesDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_memory_stats", "rss_bytes"),
 		"Resident Set Size of the process running the domain",
 		[]string{"domain"},
 		nil)
-	libvirtDomainMemoryStatUsedPercentDesc = prometheus.NewDesc(
+	libvirtDomainMemoryStatUsedPercentDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_memory_stats", "used_percent"),
 		"The amount of memory in percent, that used by domain.",
 		[]string{"domain"},
 		nil)
 
 	//domain block stats
-	libvirtDomainBlockStatsInfo = prometheus.NewDesc(
+	libvirtDomainBlockStatsInfo = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_block_stats", "info"),
 		"Metadata information on block devices.",
 		[]string{"domain", "disk_type", "target_bus", "driver_name", "driver_type", "driver_cache", "driver_discard", "source_file", "source_dev", "source_protocol", "target_device", "serial"},
 		nil)
-	libvirtDomainBlockStatsRdBytesDesc = prometheus.NewDesc(
+	libvirtDomainBlockStatsRdBytesDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_block_stats", "read_bytes_total"),
 		"Number of bytes read from a block device, in bytes.",
 		[]string{"domain", "target_device"},
 		nil)
-	libvirtDomainBlockStatsRdReqDesc = prometheus.NewDesc(
+	libvirtDomainBlockStatsRdReqDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_block_stats", "read_requests_total"),
 		"Number of read requests from a block device.",
 		[]string{"domain", "target_device"},
 		nil)
-	libvirtDomainBlockStatsWrBytesDesc = prometheus.NewDesc(
+	libvirtDomainBlockStatsWrBytesDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_block_stats", "write_bytes_total"),
 		"Number of bytes written from a block device, in bytes.",
 		[]string{"domain", "target_device"},
 		nil)
-	libvirtDomainBlockStatsWrReqDesc = prometheus.NewDesc(
+	libvirtDomainBlockStatsWrReqDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_block_stats", "write_requests_total"),
 		"Number of write requests from a block device.",
 		[]string{"domain", "target_device"},
 		nil)
-	libvirtDomainBlockRdTotalTimeSecondsDesc = prometheus.NewDesc(
+	libvirtDomainBlockRdTotalTimeSecondsDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_block_stats", "read_time_seconds_total"),
 		"Total time spent on reads from a block device, in seconds.",
 		[]string{"domain", "target_device"},
 		nil)
-	libvirtDomainBlockWrTotalTimesDesc = prometheus.NewDesc(
+	libvirtDomainBlockWrTotalTimesDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_block_stats", "write_time_seconds_total"),
 		"Total time spent on writes on a block device, in seconds",
 		[]string{"domain", "target_device"},
 		nil)
-	libvirtDomainBlockFlushReqDesc = prometheus.NewDesc(
+	libvirtDomainBlockFlushReqDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_block_stats", "flush_requests_total"),
 		"Total flush requests from a block device.",
 		[]string{"domain", "target_device"},
 		nil)
-	libvirtDomainBlockFlushTotalTimeSecondsDesc = prometheus.NewDesc(
+	libvirtDomainBlockFlushTotalTimeSecondsDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_block_stats", "flush_time_seconds_total"),
 		"Total time in seconds spent on cache flushing to a block device",
 		[]string{"domain", "target_device"},
 		nil)
-	libvirtDomainBlockCapacityBytesDesc = prometheus.NewDesc(
+	libvirtDomainBlockCapacityBytesDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_block_stats", "capacity_bytes"),
 		"Logical size in bytes of the block device	backing image.",
 		[]string{"domain", "target_device"},
 		nil)
 
 	//domain block iotune stats
-	libvirtDomainBlockBlkDevIotuneEnabled = prometheus.NewDesc(
+	libvirtDomainBlockBlkDevIotuneEnabled = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_block_blkdeviotune", "enabled"),
 		"Whether any I/O throttling (iotune) is configured on the block device. 1 if configured, 0 otherwise",
 		[]string{"domain", "target_device"},
 		nil)
-	libvirtDomainBlockBlkDevIotuneTotalBytesSec = prometheus.NewDesc(
+	libvirtDomainBlockBlkDevIotuneTotalBytesSec = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_block_blkdeviotune", "total_bytes_sec"),
 		"Maximum total (read + write) throughput, in bytes per second. Cannot be combined with read_bytes_sec or write_bytes_sec. Not emitted when not set",
 		[]string{"domain", "target_device"},
 		nil)
-	libvirtDomainBlockBlkDevIotuneReadBytesSec = prometheus.NewDesc(
+	libvirtDomainBlockBlkDevIotuneReadBytesSec = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_block_blkdeviotune", "read_bytes_sec"),
 		"Maximum read throughput, in bytes per second. Not emitted when not set",
 		[]string{"domain", "target_device"},
 		nil)
-	libvirtDomainBlockBlkDevIotuneWriteBytesSec = prometheus.NewDesc(
+	libvirtDomainBlockBlkDevIotuneWriteBytesSec = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_block_blkdeviotune", "write_bytes_sec"),
 		"Maximum write throughput, in bytes per second. Not emitted when not set",
 		[]string{"domain", "target_device"},
 		nil)
-	libvirtDomainBlockBlkDevIotuneTotalIopsSec = prometheus.NewDesc(
+	libvirtDomainBlockBlkDevIotuneTotalIopsSec = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_block_blkdeviotune", "total_iops_sec"),
 		"Maximum total (read + write) I/O operations per second. Cannot be combined with read_iops_sec or write_iops_sec. Not emitted when not set",
 		[]string{"domain", "target_device"},
 		nil)
-	libvirtDomainBlockBlkDevIotuneReadIopsSec = prometheus.NewDesc(
+	libvirtDomainBlockBlkDevIotuneReadIopsSec = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_block_blkdeviotune", "read_iops_sec"),
 		"Maximum read I/O operations per second. Not emitted when not set",
 		[]string{"domain", "target_device"},
 		nil)
-	libvirtDomainBlockBlkDevIotuneWriteIopsSec = prometheus.NewDesc(
+	libvirtDomainBlockBlkDevIotuneWriteIopsSec = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_block_blkdeviotune", "write_iops_sec"),
 		"Maximum write I/O operations per second. Not emitted when not set",
 		[]string{"domain", "target_device"},
 		nil)
-	libvirtDomainBlockBlkDevIotuneTotalBytesSecMax = prometheus.NewDesc(
+	libvirtDomainBlockBlkDevIotuneTotalBytesSecMax = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_block_blkdeviotune", "total_bytes_sec_max"),
 		"Maximum total throughput burst allowed, in bytes per second. It permits short bursts above total_bytes_sec. Cannot be combined with read_bytes_sec_max or write_bytes_sec_max. Not emitted when not set",
 		[]string{"domain", "target_device"},
 		nil)
-	libvirtDomainBlockBlkDevIotuneReadBytesSecMax = prometheus.NewDesc(
+	libvirtDomainBlockBlkDevIotuneReadBytesSecMax = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_block_blkdeviotune", "read_bytes_sec_max"),
 		"Maximum read throughput burst allowed, in bytes per second. Not emitted when not set",
 		[]string{"domain", "target_device"},
 		nil)
-	libvirtDomainBlockBlkDevIotuneWriteBytesSecMax = prometheus.NewDesc(
+	libvirtDomainBlockBlkDevIotuneWriteBytesSecMax = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_block_blkdeviotune", "write_bytes_sec_max"),
 		"Maximum write throughput burst allowed, in bytes per second. Not emitted when not set",
 		[]string{"domain", "target_device"},
 		nil)
-	libvirtDomainBlockBlkDevIotuneTotalIopsSecMax = prometheus.NewDesc(
+	libvirtDomainBlockBlkDevIotuneTotalIopsSecMax = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_block_blkdeviotune", "total_iops_sec_max"),
 		"Maximum total I/O operations burst allowed. Cannot be combined with read_iops_sec_max or write_iops_sec_max. Not emitted when not set",
 		[]string{"domain", "target_device"},
 		nil)
-	libvirtDomainBlockBlkDevIotuneReadIopsSecMax = prometheus.NewDesc(
+	libvirtDomainBlockBlkDevIotuneReadIopsSecMax = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_block_blkdeviotune", "read_iops_sec_max"),
 		"Maximum read I/O operations burst allowed. Not emitted when not set",
 		[]string{"domain", "target_device"},
 		nil)
-	libvirtDomainBlockBlkDevIotuneWriteIopsSecMax = prometheus.NewDesc(
+	libvirtDomainBlockBlkDevIotuneWriteIopsSecMax = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_block_blkdeviotune", "write_iops_sec_max"),
 		"Maximum write I/O operations burst allowed. Not emitted when not set",
 		[]string{"domain", "target_device"},
 		nil)
-	libvirtDomainBlockBlkDevIotuneTotalBytesSecMaxLength = prometheus.NewDesc(
+	libvirtDomainBlockBlkDevIotuneTotalBytesSecMaxLength = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_block_blkdeviotune", "total_bytes_sec_max_length"),
 		"Duration in seconds for which the total throughput burst limit (total_bytes_sec_max) may be sustained. Not emitted when not set",
 		[]string{"domain", "target_device"},
 		nil)
-	libvirtDomainBlockBlkDevIotuneReadBytesSecMaxLength = prometheus.NewDesc(
+	libvirtDomainBlockBlkDevIotuneReadBytesSecMaxLength = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_block_blkdeviotune", "read_bytes_sec_max_length"),
 		"Duration in seconds for which the read throughput burst limit (read_bytes_sec_max) may be sustained. Not emitted when not set",
 		[]string{"domain", "target_device"},
 		nil)
-	libvirtDomainBlockBlkDevIotuneWriteBytesSecMaxLength = prometheus.NewDesc(
+	libvirtDomainBlockBlkDevIotuneWriteBytesSecMaxLength = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_block_blkdeviotune", "write_bytes_sec_max_length"),
 		"Duration in seconds for which the write throughput burst limit (write_bytes_sec_max) may be sustained. Not emitted when not set",
 		[]string{"domain", "target_device"},
 		nil)
-	libvirtDomainBlockBlkDevIotuneTotalIopsSecMaxLength = prometheus.NewDesc(
+	libvirtDomainBlockBlkDevIotuneTotalIopsSecMaxLength = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_block_blkdeviotune", "total_iops_sec_max_length"),
 		"Duration in seconds for which the total I/O operations burst limit (total_iops_sec_max) may be sustained. Not emitted when not set",
 		[]string{"domain", "target_device"},
 		nil)
-	libvirtDomainBlockBlkDevIotuneReadIopsSecMaxLength = prometheus.NewDesc(
+	libvirtDomainBlockBlkDevIotuneReadIopsSecMaxLength = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_block_blkdeviotune", "read_iops_sec_max_length"),
 		"Duration in seconds for which the read I/O operations burst limit (read_iops_sec_max) may be sustained. Not emitted when not set",
 		[]string{"domain", "target_device"},
 		nil)
-	libvirtDomainBlockBlkDevIotuneWriteIopsSecMaxLength = prometheus.NewDesc(
+	libvirtDomainBlockBlkDevIotuneWriteIopsSecMaxLength = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_block_blkdeviotune", "write_iops_sec_max_length"),
 		"Duration in seconds for which the write I/O operations burst limit (write_iops_sec_max) may be sustained. Not emitted when not set",
 		[]string{"domain", "target_device"},
 		nil)
-	libvirtDomainBlockBlkDevIotuneSizeIopsSec = prometheus.NewDesc(
+	libvirtDomainBlockBlkDevIotuneSizeIopsSec = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_block_blkdeviotune", "size_iops_sec"),
 		"Size, in bytes, that counts as one I/O operation for IOPS throttling. Larger requests are counted as multiple operations (e.g. a request of 2x this size counts as 2 I/Os). Not emitted when not set (requests are not normalized by size)",
 		[]string{"domain", "target_device"},
 		nil)
 
 	//domain interface stats
-	libvirtDomainInterfaceInfo = prometheus.NewDesc(
+	libvirtDomainInterfaceInfo = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_interface_stats", "info"),
 		"Metadata on network interfaces.",
 		[]string{"domain", "interface_type", "source_bridge", "target_device", "mac_address", "model_type", "mtu_size"},
 		nil)
-	libvirtDomainInterfaceRxBytesDesc = prometheus.NewDesc(
+	libvirtDomainInterfaceRxBytesDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_interface_stats", "receive_bytes_total"),
 		"Number of bytes received on a network interface, in bytes.",
 		[]string{"domain", "target_device"},
 		nil)
-	libvirtDomainInterfaceRxPacketsDesc = prometheus.NewDesc(
+	libvirtDomainInterfaceRxPacketsDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_interface_stats", "receive_packets_total"),
 		"Number of packets received on a network interface.",
 		[]string{"domain", "target_device"},
 		nil)
-	libvirtDomainInterfaceRxErrsDesc = prometheus.NewDesc(
+	libvirtDomainInterfaceRxErrsDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_interface_stats", "receive_errors_total"),
 		"Number of packet receive errors on a network interface.",
 		[]string{"domain", "target_device"},
 		nil)
-	libvirtDomainInterfaceRxDropDesc = prometheus.NewDesc(
+	libvirtDomainInterfaceRxDropDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_interface_stats", "receive_drops_total"),
 		"Number of packet receive drops on a network interface.",
 		[]string{"domain", "target_device"},
 		nil)
-	libvirtDomainInterfaceTxBytesDesc = prometheus.NewDesc(
+	libvirtDomainInterfaceTxBytesDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_interface_stats", "transmit_bytes_total"),
 		"Number of bytes transmitted on a network interface, in bytes.",
 		[]string{"domain", "target_device"},
 		nil)
-	libvirtDomainInterfaceTxPacketsDesc = prometheus.NewDesc(
+	libvirtDomainInterfaceTxPacketsDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_interface_stats", "transmit_packets_total"),
 		"Number of packets transmitted on a network interface.",
 		[]string{"domain", "target_device"},
 		nil)
-	libvirtDomainInterfaceTxErrsDesc = prometheus.NewDesc(
+	libvirtDomainInterfaceTxErrsDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_interface_stats", "transmit_errors_total"),
 		"Number of packet transmit errors on a network interface.",
 		[]string{"domain", "target_device"},
 		nil)
-	libvirtDomainInterfaceTxDropDesc = prometheus.NewDesc(
+	libvirtDomainInterfaceTxDropDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_interface_stats", "transmit_drops_total"),
 		"Number of packet transmit drops on a network interface.",
 		[]string{"domain", "target_device"},
 		nil)
 
 	// domain vcpu stats
-	libvirtDomainVCPUStatsCurrent = prometheus.NewDesc(
+	libvirtDomainVCPUStatsCurrent = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_vcpu", "current"),
 		"Number of current online vCPUs.",
 		[]string{"domain"},
 		nil)
-	libvirtDomainVCPUStatsMaximum = prometheus.NewDesc(
+	libvirtDomainVCPUStatsMaximum = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_vcpu", "maximum"),
 		"Number of maximum online vCPUs.",
 		[]string{"domain"},
 		nil)
-	libvirtDomainVCPUStatsState = prometheus.NewDesc(
+	libvirtDomainVCPUStatsState = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_vcpu", "state"),
 		"State of the vCPU.",
 		[]string{"domain", "vcpu"},
 		nil)
-	libvirtDomainVCPUStatsTime = prometheus.NewDesc(
+	libvirtDomainVCPUStatsTime = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_vcpu", "time_seconds_total"),
 		"Time spent by the virtual CPU.",
 		[]string{"domain", "vcpu"},
 		nil)
-	libvirtDomainVCPUStatsWait = prometheus.NewDesc(
+	libvirtDomainVCPUStatsWait = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_vcpu", "wait_seconds_total"),
 		"Time the vCPU wants to run, but the host scheduler has something else running ahead of it.",
 		[]string{"domain", "vcpu"},
 		nil)
-	libvirtDomainVCPUStatsDelay = prometheus.NewDesc(
+	libvirtDomainVCPUStatsDelay = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain_vcpu", "delay_seconds_total"),
 		"Time the vCPU spent waiting in the queue instead of running. Exposed to the VM as steal time.",
 		[]string{"domain", "vcpu"},
@@ -472,17 +473,17 @@ var (
 		nil)
 
 	// info metrics
-	libvirtDomainInfoDesc = prometheus.NewDesc(
+	libvirtDomainInfoDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain", "info"),
 		"Metadata labels for the domain.",
 		[]string{"domain", "os_type", "os_type_arch", "os_type_machine"},
 		nil)
 
 	// info metrics from metadata extracted OpenStack Nova
-	libvirtDomainOpenstackInfoDesc = prometheus.NewDesc(
+	libvirtDomainOpenstackInfoDesc = newDomainDesc(
 		prometheus.BuildFQName(namespace, "domain", "openstack_info"),
 		"OpenStack Metadata labels for the domain.",
-		[]string{"domain", "instance_name", "instance_id", "flavor_name", "user_name", "user_id", "project_name", "project_id"},
+		[]string{"domain", "instance_name", "instance_id", "flavor_name", "user_name", "user_id", "project_name", "project_id", "hostname"},
 		nil)
 
 	domainState = map[libvirt_schema.DomainState]string{
@@ -509,19 +510,9 @@ var (
 type collectFunc func(ch chan<- prometheus.Metric, l *libvirt.Libvirt, domain domainMeta, promLabels []string, logger *slog.Logger, timeout time.Duration) (err error, hasTimedOut bool)
 
 type domainMeta struct {
-	domainName      string
-	instanceName    string
-	instanceId      string
-	flavorName      string
-	os_type_arch    string
-	os_type_machine string
-	os_type         string
-
-	userName string
-	userId   string
-
-	projectName string
-	projectId   string
+	domainName string
+	hostname   string
+	metrics    *domainMetrics
 
 	libvirtDomain libvirt.Domain
 	libvirtSchema libvirt_schema.Domain
@@ -536,6 +527,7 @@ type LibvirtExporter struct {
 
 	timeout               time.Duration
 	maxConcurrentCollects int
+	metrics               *domainMetrics
 }
 
 // DomainStatsRecord is a struct to hold the domain stats record.
@@ -545,8 +537,13 @@ type DomainStatsRecord struct {
 }
 
 // NewLibvirtExporter creates a new Prometheus exporter for libvirt.
-func NewLibvirtExporter(uri string, driver libvirt.ConnectURI, logger *slog.Logger, timeout time.Duration, maxConcurrentCollects int) (*LibvirtExporter, error) {
+func NewLibvirtExporter(uri string, driver libvirt.ConnectURI, logger *slog.Logger, timeout time.Duration, maxConcurrentCollects int, domainLabels ...string) (*LibvirtExporter, error) {
+	metrics, err := newDomainMetrics(domainLabels)
+	if err != nil {
+		return nil, err
+	}
 	return &LibvirtExporter{
+		metrics:               metrics,
 		uri:                   uri,
 		driver:                driver,
 		logger:                logger,
@@ -557,14 +554,34 @@ func NewLibvirtExporter(uri string, driver libvirt.ConnectURI, logger *slog.Logg
 
 // DomainsFromLibvirt retrives all domains from the libvirt socket and enriches them with some meta information.
 func DomainsFromLibvirt(l *libvirt.Libvirt, logger *slog.Logger) ([]domainMeta, error) {
+	return defaultDomainMetrics().domainsFromLibvirt(l, logger)
+}
+
+type domainSource interface {
+	ConnectListAllDomains(int32, libvirt.ConnectListAllDomainsFlags) ([]libvirt.Domain, uint32, error)
+	ConnectGetHostname() (string, error)
+	DomainGetXMLDesc(libvirt.Domain, libvirt.DomainXMLFlags) (string, error)
+}
+
+func (m *domainMetrics) domainsFromLibvirt(l domainSource, logger *slog.Logger) ([]domainMeta, error) {
 	domains, _, err := l.ConnectListAllDomains(1, 0)
 	if err != nil {
 		logger.Error("failed to load domains", "msg", err)
 		return nil, err
 	}
 
+	// The exporter may run in a container with a different hostname.
+	hostname, err := l.ConnectGetHostname()
+	if err != nil {
+		logger.Warn("failed to get libvirt hostname", "msg", err)
+		hostname = ""
+	}
+	hostname, _, _ = strings.Cut(hostname, ".")
+
 	lvDomains := make([]domainMeta, len(domains))
 	for idx, domain := range domains {
+		lvDomains[idx].metrics = m
+		lvDomains[idx].hostname = hostname
 		xmlDesc, err := l.DomainGetXMLDesc(domain, 0)
 		if err != nil {
 			logger.Error("failed to DomainGetXMLDesc", "domain", domain.Name, "msg", err)
@@ -580,18 +597,6 @@ func DomainsFromLibvirt(l *libvirt.Libvirt, logger *slog.Logger) ([]domainMeta, 
 		lvDomains[idx].libvirtSchema = libvirtSchema
 
 		lvDomains[idx].domainName = domain.Name
-		lvDomains[idx].instanceName = libvirtSchema.Metadata.NovaInstance.Name
-		lvDomains[idx].instanceId = libvirtSchema.UUID
-		lvDomains[idx].flavorName = libvirtSchema.Metadata.NovaInstance.Flavor.FlavorName
-		lvDomains[idx].os_type_arch = libvirtSchema.OSMetadata.Type.Arch
-		lvDomains[idx].os_type_machine = libvirtSchema.OSMetadata.Type.Machine
-		lvDomains[idx].os_type = libvirtSchema.OSMetadata.Type.Value
-
-		lvDomains[idx].userName = libvirtSchema.Metadata.NovaInstance.Owner.User.UserName
-		lvDomains[idx].userId = libvirtSchema.Metadata.NovaInstance.Owner.User.UserId
-
-		lvDomains[idx].projectName = libvirtSchema.Metadata.NovaInstance.Owner.Project.ProjectName
-		lvDomains[idx].projectId = libvirtSchema.Metadata.NovaInstance.Owner.Project.ProjectId
 	}
 
 	return lvDomains, nil
@@ -599,13 +604,17 @@ func DomainsFromLibvirt(l *libvirt.Libvirt, logger *slog.Logger) ([]domainMeta, 
 
 // Collect scrapes Prometheus metrics from libvirt.
 func (e *LibvirtExporter) Collect(ch chan<- prometheus.Metric) {
-	if err := CollectFromLibvirt(ch, e.uri, e.driver, e.logger, e.timeout, e.maxConcurrentCollects); err != nil {
+	if err := e.metrics.collectFromLibvirt(ch, e.uri, e.driver, e.logger, e.timeout, e.maxConcurrentCollects); err != nil {
 		e.logger.Error("failed to collect metrics", "msg", err)
 	}
 }
 
 // CollectFromLibvirt obtains Prometheus metrics from all domains in a libvirt setup.
 func CollectFromLibvirt(ch chan<- prometheus.Metric, uri string, driver libvirt.ConnectURI, logger *slog.Logger, timeout time.Duration, maxConcurrentCollects int) (err error) {
+	return defaultDomainMetrics().collectFromLibvirt(ch, uri, driver, logger, timeout, maxConcurrentCollects)
+}
+
+func (m *domainMetrics) collectFromLibvirt(ch chan<- prometheus.Metric, uri string, driver libvirt.ConnectURI, logger *slog.Logger, timeout time.Duration, maxConcurrentCollects int) (err error) {
 	var (
 		wg    sync.WaitGroup
 		pools []libvirt.StoragePool
@@ -639,7 +648,7 @@ func CollectFromLibvirt(ch chan<- prometheus.Metric, uri string, driver libvirt.
 
 	// get all domains
 	// see https://libvirt.org/html/libvirt-libvirt-domain.html
-	domains, err := DomainsFromLibvirt(l, logger)
+	domains, err := m.domainsFromLibvirt(l, logger)
 	if err != nil {
 		logger.Error("failed to retrieve domains from Libvirt", "msg", err)
 		return err
@@ -680,11 +689,11 @@ func CollectFromLibvirt(ch chan<- prometheus.Metric, uri string, driver libvirt.
 				if err, hasTimedOut := CollectDomain(ch, l, domain, logger, timeout); err != nil {
 					logger.Error("failed to collect domain", "domain", domain.domainName, "msg", err)
 					if hasTimedOut {
-						ch <- prometheus.MustNewConstMetric(libvirtDomainTimedOutDesc, prometheus.GaugeValue, float64(1), domain.domainName)
+						ch <- domain.metric(libvirtDomainTimedOutDesc, prometheus.GaugeValue, 1, domain.labelValues(m.labels)...)
 						logger.Error("call to CollectDomain has timed out", "domain", domain.domainName)
 					}
 				} else {
-					ch <- prometheus.MustNewConstMetric(libvirtDomainTimedOutDesc, prometheus.GaugeValue, float64(0), domain.domainName)
+					ch <- domain.metric(libvirtDomainTimedOutDesc, prometheus.GaugeValue, 0, domain.labelValues(m.labels)...)
 				}
 			case pool := <-poolChan:
 				if err, hasTimedOut := CollectStoragePoolInfo(ch, l, pool, logger, timeout); err != nil {
@@ -781,37 +790,15 @@ func CollectDomain(ch chan<- prometheus.Metric, l *libvirt.Libvirt, domain domai
 		return fmt.Errorf("call to DomainGetInfo has timed out"), true
 	}
 
-	openstackInfoLabels := []string{
-		domain.domainName,
-		domain.instanceName,
-		domain.instanceId,
-		domain.flavorName,
-		domain.userName,
-		domain.userId,
-		domain.projectName,
-		domain.projectId,
-	}
+	promLabels := domain.labelValues(domain.metrics.labels)
+	domain.collectInfo(ch)
 
-	infoLabels := []string{
-		domain.domainName,
-		domain.os_type,
-		domain.os_type_arch,
-		domain.os_type_machine,
-	}
+	ch <- domain.metric(libvirtDomainState, prometheus.GaugeValue, float64(rState), append(promLabels, domainState[libvirt_schema.DomainState(rState)])...)
 
-	promLabels := []string{
-		domain.domainName,
-	}
-
-	ch <- prometheus.MustNewConstMetric(libvirtDomainInfoDesc, prometheus.GaugeValue, 1.0, infoLabels...)
-	ch <- prometheus.MustNewConstMetric(libvirtDomainOpenstackInfoDesc, prometheus.GaugeValue, 1.0, openstackInfoLabels...)
-
-	ch <- prometheus.MustNewConstMetric(libvirtDomainState, prometheus.GaugeValue, float64(rState), append(promLabels, domainState[libvirt_schema.DomainState(rState)])...)
-
-	ch <- prometheus.MustNewConstMetric(libvirtDomainInfoMaxMemDesc, prometheus.GaugeValue, float64(rmaxmem)*1024, promLabels...)
-	ch <- prometheus.MustNewConstMetric(libvirtDomainInfoMemoryDesc, prometheus.GaugeValue, float64(rmemory)*1024, promLabels...)
-	ch <- prometheus.MustNewConstMetric(libvirtDomainInfoNrVirtCpuDesc, prometheus.GaugeValue, float64(rvirCpu), promLabels...)
-	ch <- prometheus.MustNewConstMetric(libvirtDomainInfoCpuTimeDesc, prometheus.CounterValue, float64(rcputime)/1e9, promLabels...)
+	ch <- domain.metric(libvirtDomainInfoMaxMemDesc, prometheus.GaugeValue, float64(rmaxmem)*1024, promLabels...)
+	ch <- domain.metric(libvirtDomainInfoMemoryDesc, prometheus.GaugeValue, float64(rmemory)*1024, promLabels...)
+	ch <- domain.metric(libvirtDomainInfoNrVirtCpuDesc, prometheus.GaugeValue, float64(rvirCpu), promLabels...)
+	ch <- domain.metric(libvirtDomainInfoCpuTimeDesc, prometheus.CounterValue, float64(rcputime)/1e9, promLabels...)
 
 	var isActive int32
 	if isActive, err = l.DomainIsActive(domain.libvirtDomain); err != nil {
@@ -835,9 +822,16 @@ func CollectDomain(ch chan<- prometheus.Metric, l *libvirt.Libvirt, domain domai
 
 func GenerateAdditionalBlockMetrics(ch chan<- prometheus.Metric, prometheusDiskLabels []string, capacity uint64, flushRequests uint64, flushTimes uint64, readTime uint64, writeTime uint64,
 	capacityFound bool, flushRequestsFound bool, flushTimesFound bool, readTimeFound bool, writeTimeFound bool) {
+	domain := domainMeta{metrics: defaultDomainMetrics()}
+	domain.generateAdditionalBlockMetrics(ch, prometheusDiskLabels, capacity, flushRequests, flushTimes, readTime, writeTime,
+		capacityFound, flushRequestsFound, flushTimesFound, readTimeFound, writeTimeFound)
+}
+
+func (domain *domainMeta) generateAdditionalBlockMetrics(ch chan<- prometheus.Metric, prometheusDiskLabels []string, capacity uint64, flushRequests uint64, flushTimes uint64, readTime uint64, writeTime uint64,
+	capacityFound bool, flushRequestsFound bool, flushTimesFound bool, readTimeFound bool, writeTimeFound bool) {
 
 	if readTimeFound {
-		ch <- prometheus.MustNewConstMetric(
+		ch <- domain.metric(
 			libvirtDomainBlockRdTotalTimeSecondsDesc,
 			prometheus.CounterValue,
 			float64(readTime)/1e9,
@@ -845,7 +839,7 @@ func GenerateAdditionalBlockMetrics(ch chan<- prometheus.Metric, prometheusDiskL
 	}
 
 	if writeTimeFound {
-		ch <- prometheus.MustNewConstMetric(
+		ch <- domain.metric(
 			libvirtDomainBlockWrTotalTimesDesc,
 			prometheus.CounterValue,
 			float64(writeTime)/1e9,
@@ -853,7 +847,7 @@ func GenerateAdditionalBlockMetrics(ch chan<- prometheus.Metric, prometheusDiskL
 	}
 
 	if flushRequestsFound {
-		ch <- prometheus.MustNewConstMetric(
+		ch <- domain.metric(
 			libvirtDomainBlockFlushReqDesc,
 			prometheus.CounterValue,
 			float64(flushRequests),
@@ -861,7 +855,7 @@ func GenerateAdditionalBlockMetrics(ch chan<- prometheus.Metric, prometheusDiskL
 	}
 
 	if flushTimesFound {
-		ch <- prometheus.MustNewConstMetric(
+		ch <- domain.metric(
 			libvirtDomainBlockFlushTotalTimeSecondsDesc,
 			prometheus.CounterValue,
 			float64(flushTimes)/1e9,
@@ -869,7 +863,7 @@ func GenerateAdditionalBlockMetrics(ch chan<- prometheus.Metric, prometheusDiskL
 	}
 
 	if capacityFound {
-		ch <- prometheus.MustNewConstMetric(
+		ch <- domain.metric(
 			libvirtDomainBlockCapacityBytesDesc,
 			prometheus.GaugeValue,
 			float64(capacity),
@@ -909,7 +903,7 @@ func CollectAdditionalDomainBlockDeviceInfo(ch chan<- prometheus.Metric, l *libv
 	for _, param := range domainBlockStats.Params {
 		if matches := additionalBlockStatName.FindStringSubmatch(param.Field); matches != nil {
 			if statsIndex != "no_stats" && statsIndex != matches[1] {
-				GenerateAdditionalBlockMetrics(ch, prometheusDiskLabels, capacity, flushRequests, flushTimes, readTime, writeTime,
+				domain.generateAdditionalBlockMetrics(ch, prometheusDiskLabels, capacity, flushRequests, flushTimes, readTime, writeTime,
 					capacityFound, flushRequestsFound, flushTimesFound, readTimeFound, writeTimeFound)
 
 				capacityFound, flushRequestsFound, flushTimesFound, readTimeFound, writeTimeFound = false, false, false, false, false
@@ -933,7 +927,7 @@ func CollectAdditionalDomainBlockDeviceInfo(ch chan<- prometheus.Metric, l *libv
 		}
 	}
 	if statsIndex != "no_stats" {
-		GenerateAdditionalBlockMetrics(
+		domain.generateAdditionalBlockMetrics(
 			ch, prometheusDiskLabels, capacity, flushRequests, flushTimes, readTime, writeTime,
 			capacityFound, flushRequestsFound, flushTimesFound, readTimeFound, writeTimeFound,
 		)
@@ -1002,7 +996,7 @@ func CollectDomainBlockDeviceInfo(ch chan<- prometheus.Metric, l *libvirt.Libvir
 
 		promDiskLabels := append(promLabels, disk.Target.Device)
 		if rRdBytesFound {
-			ch <- prometheus.MustNewConstMetric(
+			ch <- domain.metric(
 				libvirtDomainBlockStatsRdBytesDesc,
 				prometheus.CounterValue,
 				float64(rRdBytes),
@@ -1010,7 +1004,7 @@ func CollectDomainBlockDeviceInfo(ch chan<- prometheus.Metric, l *libvirt.Libvir
 		}
 
 		if rRdReqFound {
-			ch <- prometheus.MustNewConstMetric(
+			ch <- domain.metric(
 				libvirtDomainBlockStatsRdReqDesc,
 				prometheus.CounterValue,
 				float64(rRdReq),
@@ -1018,7 +1012,7 @@ func CollectDomainBlockDeviceInfo(ch chan<- prometheus.Metric, l *libvirt.Libvir
 		}
 
 		if rWrBytesFound {
-			ch <- prometheus.MustNewConstMetric(
+			ch <- domain.metric(
 				libvirtDomainBlockStatsWrBytesDesc,
 				prometheus.CounterValue,
 				float64(rWrBytes),
@@ -1026,7 +1020,7 @@ func CollectDomainBlockDeviceInfo(ch chan<- prometheus.Metric, l *libvirt.Libvir
 		}
 
 		if rWrReqFound {
-			ch <- prometheus.MustNewConstMetric(
+			ch <- domain.metric(
 				libvirtDomainBlockStatsWrReqDesc,
 				prometheus.CounterValue,
 				float64(rWrReq),
@@ -1038,147 +1032,147 @@ func CollectDomainBlockDeviceInfo(ch chan<- prometheus.Metric, l *libvirt.Libvir
 		if disk.Iotune != disabledIotuneRef {
 			blkIotuneState = 1
 			if disk.Iotune.TotalBytesSec > 0 {
-				ch <- prometheus.MustNewConstMetric(
+				ch <- domain.metric(
 					libvirtDomainBlockBlkDevIotuneTotalBytesSec,
 					prometheus.GaugeValue,
 					float64(disk.Iotune.TotalBytesSec),
 					promDiskLabels...)
 			}
 			if disk.Iotune.ReadBytesSec > 0 {
-				ch <- prometheus.MustNewConstMetric(
+				ch <- domain.metric(
 					libvirtDomainBlockBlkDevIotuneReadBytesSec,
 					prometheus.GaugeValue,
 					float64(disk.Iotune.ReadBytesSec),
 					promDiskLabels...)
 			}
 			if disk.Iotune.WriteBytesSec > 0 {
-				ch <- prometheus.MustNewConstMetric(
+				ch <- domain.metric(
 					libvirtDomainBlockBlkDevIotuneWriteBytesSec,
 					prometheus.GaugeValue,
 					float64(disk.Iotune.WriteBytesSec),
 					promDiskLabels...)
 			}
 			if disk.Iotune.TotalIopsSec > 0 {
-				ch <- prometheus.MustNewConstMetric(
+				ch <- domain.metric(
 					libvirtDomainBlockBlkDevIotuneTotalIopsSec,
 					prometheus.GaugeValue,
 					float64(disk.Iotune.TotalIopsSec),
 					promDiskLabels...)
 			}
 			if disk.Iotune.ReadIopsSec > 0 {
-				ch <- prometheus.MustNewConstMetric(
+				ch <- domain.metric(
 					libvirtDomainBlockBlkDevIotuneReadIopsSec,
 					prometheus.GaugeValue,
 					float64(disk.Iotune.ReadIopsSec),
 					promDiskLabels...)
 			}
 			if disk.Iotune.WriteIopsSec > 0 {
-				ch <- prometheus.MustNewConstMetric(
+				ch <- domain.metric(
 					libvirtDomainBlockBlkDevIotuneWriteIopsSec,
 					prometheus.GaugeValue,
 					float64(disk.Iotune.WriteIopsSec),
 					promDiskLabels...)
 			}
 			if disk.Iotune.TotalBytesSecMax > 0 {
-				ch <- prometheus.MustNewConstMetric(
+				ch <- domain.metric(
 					libvirtDomainBlockBlkDevIotuneTotalBytesSecMax,
 					prometheus.GaugeValue,
 					float64(disk.Iotune.TotalBytesSecMax),
 					promDiskLabels...)
 			}
 			if disk.Iotune.ReadBytesSecMax > 0 {
-				ch <- prometheus.MustNewConstMetric(
+				ch <- domain.metric(
 					libvirtDomainBlockBlkDevIotuneReadBytesSecMax,
 					prometheus.GaugeValue,
 					float64(disk.Iotune.ReadBytesSecMax),
 					promDiskLabels...)
 			}
 			if disk.Iotune.WriteBytesSecMax > 0 {
-				ch <- prometheus.MustNewConstMetric(
+				ch <- domain.metric(
 					libvirtDomainBlockBlkDevIotuneWriteBytesSecMax,
 					prometheus.GaugeValue,
 					float64(disk.Iotune.WriteBytesSecMax),
 					promDiskLabels...)
 			}
 			if disk.Iotune.TotalIopsSecMax > 0 {
-				ch <- prometheus.MustNewConstMetric(
+				ch <- domain.metric(
 					libvirtDomainBlockBlkDevIotuneTotalIopsSecMax,
 					prometheus.GaugeValue,
 					float64(disk.Iotune.TotalIopsSecMax),
 					promDiskLabels...)
 			}
 			if disk.Iotune.ReadIopsSecMax > 0 {
-				ch <- prometheus.MustNewConstMetric(
+				ch <- domain.metric(
 					libvirtDomainBlockBlkDevIotuneReadIopsSecMax,
 					prometheus.GaugeValue,
 					float64(disk.Iotune.ReadIopsSecMax),
 					promDiskLabels...)
 			}
 			if disk.Iotune.WriteIopsSecMax > 0 {
-				ch <- prometheus.MustNewConstMetric(
+				ch <- domain.metric(
 					libvirtDomainBlockBlkDevIotuneWriteIopsSecMax,
 					prometheus.GaugeValue,
 					float64(disk.Iotune.WriteIopsSecMax),
 					promDiskLabels...)
 			}
 			if disk.Iotune.TotalBytesSecMaxLength > 0 {
-				ch <- prometheus.MustNewConstMetric(
+				ch <- domain.metric(
 					libvirtDomainBlockBlkDevIotuneTotalBytesSecMaxLength,
 					prometheus.GaugeValue,
 					float64(disk.Iotune.TotalBytesSecMaxLength),
 					promDiskLabels...)
 			}
 			if disk.Iotune.ReadBytesSecMaxLength > 0 {
-				ch <- prometheus.MustNewConstMetric(
+				ch <- domain.metric(
 					libvirtDomainBlockBlkDevIotuneReadBytesSecMaxLength,
 					prometheus.GaugeValue,
 					float64(disk.Iotune.ReadBytesSecMaxLength),
 					promDiskLabels...)
 			}
 			if disk.Iotune.WriteBytesSecMaxLength > 0 {
-				ch <- prometheus.MustNewConstMetric(
+				ch <- domain.metric(
 					libvirtDomainBlockBlkDevIotuneWriteBytesSecMaxLength,
 					prometheus.GaugeValue,
 					float64(disk.Iotune.WriteBytesSecMaxLength),
 					promDiskLabels...)
 			}
 			if disk.Iotune.TotalIopsSecMaxLength > 0 {
-				ch <- prometheus.MustNewConstMetric(
+				ch <- domain.metric(
 					libvirtDomainBlockBlkDevIotuneTotalIopsSecMaxLength,
 					prometheus.GaugeValue,
 					float64(disk.Iotune.TotalIopsSecMaxLength),
 					promDiskLabels...)
 			}
 			if disk.Iotune.ReadIopsSecMaxLength > 0 {
-				ch <- prometheus.MustNewConstMetric(
+				ch <- domain.metric(
 					libvirtDomainBlockBlkDevIotuneReadIopsSecMaxLength,
 					prometheus.GaugeValue,
 					float64(disk.Iotune.ReadIopsSecMaxLength),
 					promDiskLabels...)
 			}
 			if disk.Iotune.WriteIopsSecMaxLength > 0 {
-				ch <- prometheus.MustNewConstMetric(
+				ch <- domain.metric(
 					libvirtDomainBlockBlkDevIotuneWriteIopsSecMaxLength,
 					prometheus.GaugeValue,
 					float64(disk.Iotune.WriteIopsSecMaxLength),
 					promDiskLabels...)
 			}
 			if disk.Iotune.SizeIopsSec > 0 {
-				ch <- prometheus.MustNewConstMetric(
+				ch <- domain.metric(
 					libvirtDomainBlockBlkDevIotuneSizeIopsSec,
 					prometheus.GaugeValue,
 					float64(disk.Iotune.SizeIopsSec),
 					promDiskLabels...)
 			}
 		}
-		ch <- prometheus.MustNewConstMetric(
+		ch <- domain.metric(
 			libvirtDomainBlockBlkDevIotuneEnabled,
 			prometheus.GaugeValue,
 			float64(blkIotuneState),
 			promDiskLabels...)
 
 		promDiskInfoLabels := append(promLabels, disk.Type, disk.Target.Bus, disk.Driver.Name, disk.Driver.Type, disk.Driver.Cache, disk.Driver.Discard, disk.Source.File, disk.Source.Dev, disk.Source.Protocol, disk.Target.Device, disk.Serial)
-		ch <- prometheus.MustNewConstMetric(
+		ch <- domain.metric(
 			libvirtDomainBlockStatsInfo,
 			prometheus.GaugeValue,
 			float64(1),
@@ -1257,7 +1251,7 @@ func CollectDomainNetworkInfo(ch chan<- prometheus.Metric, l *libvirt.Libvirt, d
 		promInterfaceLabels := append(promLabels, iface.Target.Device)
 
 		if rRxBytesFound {
-			ch <- prometheus.MustNewConstMetric(
+			ch <- domain.metric(
 				libvirtDomainInterfaceRxBytesDesc,
 				prometheus.CounterValue,
 				float64(rRxBytes),
@@ -1265,7 +1259,7 @@ func CollectDomainNetworkInfo(ch chan<- prometheus.Metric, l *libvirt.Libvirt, d
 		}
 
 		if rRxPacketsFound {
-			ch <- prometheus.MustNewConstMetric(
+			ch <- domain.metric(
 				libvirtDomainInterfaceRxPacketsDesc,
 				prometheus.CounterValue,
 				float64(rRxPackets),
@@ -1273,7 +1267,7 @@ func CollectDomainNetworkInfo(ch chan<- prometheus.Metric, l *libvirt.Libvirt, d
 		}
 
 		if rRxErrsFound {
-			ch <- prometheus.MustNewConstMetric(
+			ch <- domain.metric(
 				libvirtDomainInterfaceRxErrsDesc,
 				prometheus.CounterValue,
 				float64(rRxErrs),
@@ -1281,7 +1275,7 @@ func CollectDomainNetworkInfo(ch chan<- prometheus.Metric, l *libvirt.Libvirt, d
 		}
 
 		if rRxDropFound {
-			ch <- prometheus.MustNewConstMetric(
+			ch <- domain.metric(
 				libvirtDomainInterfaceRxDropDesc,
 				prometheus.CounterValue,
 				float64(rRxDrop),
@@ -1289,7 +1283,7 @@ func CollectDomainNetworkInfo(ch chan<- prometheus.Metric, l *libvirt.Libvirt, d
 		}
 
 		if rTxBytesFound {
-			ch <- prometheus.MustNewConstMetric(
+			ch <- domain.metric(
 				libvirtDomainInterfaceTxBytesDesc,
 				prometheus.CounterValue,
 				float64(rTxBytes),
@@ -1297,7 +1291,7 @@ func CollectDomainNetworkInfo(ch chan<- prometheus.Metric, l *libvirt.Libvirt, d
 		}
 
 		if rTxPacketsFound {
-			ch <- prometheus.MustNewConstMetric(
+			ch <- domain.metric(
 				libvirtDomainInterfaceTxPacketsDesc,
 				prometheus.CounterValue,
 				float64(rTxPackets),
@@ -1305,7 +1299,7 @@ func CollectDomainNetworkInfo(ch chan<- prometheus.Metric, l *libvirt.Libvirt, d
 		}
 
 		if rTxErrsFound {
-			ch <- prometheus.MustNewConstMetric(
+			ch <- domain.metric(
 				libvirtDomainInterfaceTxErrsDesc,
 				prometheus.CounterValue,
 				float64(rTxErrs),
@@ -1313,7 +1307,7 @@ func CollectDomainNetworkInfo(ch chan<- prometheus.Metric, l *libvirt.Libvirt, d
 		}
 
 		if rTxDropFound {
-			ch <- prometheus.MustNewConstMetric(
+			ch <- domain.metric(
 				libvirtDomainInterfaceTxDropDesc,
 				prometheus.CounterValue,
 				float64(rTxDrop),
@@ -1321,7 +1315,7 @@ func CollectDomainNetworkInfo(ch chan<- prometheus.Metric, l *libvirt.Libvirt, d
 		}
 
 		promInterfaceInfoLabels := append(promLabels, iface.Type, iface.Source.Bridge, iface.Target.Device, iface.MAC.Address, iface.Model.Type, iface.MTU.Size)
-		ch <- prometheus.MustNewConstMetric(
+		ch <- domain.metric(
 			libvirtDomainInterfaceInfo,
 			prometheus.GaugeValue,
 			float64(1),
@@ -1379,62 +1373,62 @@ func CollectDomainJobInfo(ch chan<- prometheus.Metric, l *libvirt.Libvirt, domai
 		return fmt.Errorf("call to DomainGetJobInfo has timed out"), true
 	}
 
-	ch <- prometheus.MustNewConstMetric(
+	ch <- domain.metric(
 		libvirtDomainJobTypeDesc,
 		prometheus.GaugeValue,
 		float64(rType),
 		promLabels...)
-	ch <- prometheus.MustNewConstMetric(
+	ch <- domain.metric(
 		libvirtDomainJobTimeElapsedDesc,
 		prometheus.GaugeValue,
 		float64(rTimeElapsed),
 		promLabels...)
-	ch <- prometheus.MustNewConstMetric(
+	ch <- domain.metric(
 		libvirtDomainJobTimeRemainingDesc,
 		prometheus.GaugeValue,
 		float64(rTimeRemaining),
 		promLabels...)
-	ch <- prometheus.MustNewConstMetric(
+	ch <- domain.metric(
 		libvirtDomainJobDataTotalDesc,
 		prometheus.GaugeValue,
 		float64(rDataTotal),
 		promLabels...)
-	ch <- prometheus.MustNewConstMetric(
+	ch <- domain.metric(
 		libvirtDomainJobDataProcessedDesc,
 		prometheus.GaugeValue,
 		float64(rDataProcessed),
 		promLabels...)
-	ch <- prometheus.MustNewConstMetric(
+	ch <- domain.metric(
 		libvirtDomainJobDataRemainingDesc,
 		prometheus.GaugeValue,
 		float64(rDataRemaining),
 		promLabels...)
-	ch <- prometheus.MustNewConstMetric(
+	ch <- domain.metric(
 		libvirtDomainJobMemTotalDesc,
 		prometheus.GaugeValue,
 		float64(rMemTotal),
 		promLabels...)
-	ch <- prometheus.MustNewConstMetric(
+	ch <- domain.metric(
 		libvirtDomainJobMemProcessedDesc,
 		prometheus.GaugeValue,
 		float64(rMemProcessed),
 		promLabels...)
-	ch <- prometheus.MustNewConstMetric(
+	ch <- domain.metric(
 		libvirtDomainJobMemRemainingDesc,
 		prometheus.GaugeValue,
 		float64(rMemRemaining),
 		promLabels...)
-	ch <- prometheus.MustNewConstMetric(
+	ch <- domain.metric(
 		libvirtDomainJobFileTotalDesc,
 		prometheus.GaugeValue,
 		float64(rFileTotal),
 		promLabels...)
-	ch <- prometheus.MustNewConstMetric(
+	ch <- domain.metric(
 		libvirtDomainJobFileProcessedDesc,
 		prometheus.GaugeValue,
 		float64(rFileProcessed),
 		promLabels...)
-	ch <- prometheus.MustNewConstMetric(
+	ch <- domain.metric(
 		libvirtDomainJobFileRemainingDesc,
 		prometheus.GaugeValue,
 		float64(rFileRemaining),
@@ -1465,94 +1459,94 @@ func CollectDomainMemoryStatInfo(ch chan<- prometheus.Metric, l *libvirt.Libvirt
 	for _, param := range domainStatsMemory.Params {
 		switch param.Field {
 		case "balloon.current":
-			ch <- prometheus.MustNewConstMetric(
+			ch <- domain.metric(
 				libvirtDomainMemoryStatsCurrentBalloonBytesDesc,
 				prometheus.GaugeValue,
 				float64(param.Value.I.(uint64)*1024),
 				promLabels...)
 		case "balloon.maximum":
-			ch <- prometheus.MustNewConstMetric(
+			ch <- domain.metric(
 				libvirtDomainMemoryStatsMaximumBytesDesc,
 				prometheus.GaugeValue,
 				float64(param.Value.I.(uint64)*1024),
 				promLabels...)
 		case "balloon.swap_in":
-			ch <- prometheus.MustNewConstMetric(
+			ch <- domain.metric(
 				libvirtDomainMemoryStatsSwapInBytesDesc,
 				prometheus.GaugeValue,
 				float64(param.Value.I.(uint64)*1024),
 				promLabels...)
 		case "balloon.swap_out":
-			ch <- prometheus.MustNewConstMetric(
+			ch <- domain.metric(
 				libvirtDomainMemoryStatsSwapOutBytesDesc,
 				prometheus.GaugeValue,
 				float64(param.Value.I.(uint64)*1024),
 				promLabels...)
 		case "balloon.major_fault":
-			ch <- prometheus.MustNewConstMetric(
+			ch <- domain.metric(
 				libvirtDomainMemoryStatsMajorFaultTotalDesc,
 				prometheus.CounterValue,
 				float64(param.Value.I.(uint64)),
 				promLabels...)
 		case "balloon.minor_fault":
-			ch <- prometheus.MustNewConstMetric(
+			ch <- domain.metric(
 				libvirtDomainMemoryStatsMinorFaultTotalDesc,
 				prometheus.CounterValue,
 				float64(param.Value.I.(uint64)),
 				promLabels...)
 		case "balloon.unused":
-			ch <- prometheus.MustNewConstMetric(
+			ch <- domain.metric(
 				libvirtDomainMemoryStatsUnusedBytesDesc,
 				prometheus.GaugeValue,
 				float64(param.Value.I.(uint64)*1024),
 				promLabels...)
 		case "balloon.available":
 			available = param.Value.I.(uint64)
-			ch <- prometheus.MustNewConstMetric(
+			ch <- domain.metric(
 				libvirtDomainMemoryStatsAvailableInBytesDesc,
 				prometheus.GaugeValue,
 				float64(param.Value.I.(uint64)*1024),
 				promLabels...)
 		case "balloon.usable":
 			usable = param.Value.I.(uint64)
-			ch <- prometheus.MustNewConstMetric(
+			ch <- domain.metric(
 				libvirtDomainMemoryStatsUsableBytesDesc,
 				prometheus.GaugeValue,
 				float64(param.Value.I.(uint64)*1024),
 				promLabels...)
 		case "balloon.last-update":
-			ch <- prometheus.MustNewConstMetric(
+			ch <- domain.metric(
 				libvirtDomainMemoryStatsLastUpdateDesc,
 				prometheus.GaugeValue,
 				float64(param.Value.I.(uint64)),
 				promLabels...)
 		case "balloon.disk_caches":
-			ch <- prometheus.MustNewConstMetric(
+			ch <- domain.metric(
 				libvirtDomainMemoryStatsDiskCachesBytesDesc,
 				prometheus.GaugeValue,
 				float64(param.Value.I.(uint64)*1024),
 				promLabels...)
 		case "balloon.hugetlb_pgalloc":
-			ch <- prometheus.MustNewConstMetric(
+			ch <- domain.metric(
 				libvirtDomainMemoryStatsHugeTLBPageAllocTotalDesc,
 				prometheus.GaugeValue,
 				float64(param.Value.I.(uint64)),
 				promLabels...)
 		case "balloon.hugetlb_pgfail":
-			ch <- prometheus.MustNewConstMetric(
+			ch <- domain.metric(
 				libvirtDomainMemoryStatsHugeTLBPageFailTotalDesc,
 				prometheus.GaugeValue,
 				float64(param.Value.I.(uint64)),
 				promLabels...)
 		case "balloon.rss":
-			ch <- prometheus.MustNewConstMetric(
+			ch <- domain.metric(
 				libvirtDomainMemoryStatsRssBytesDesc,
 				prometheus.GaugeValue,
 				float64(param.Value.I.(uint64)*1024),
 				promLabels...)
 		}
 	}
-	ch <- prometheus.MustNewConstMetric(
+	ch <- domain.metric(
 		libvirtDomainMemoryStatUsedPercentDesc,
 		prometheus.GaugeValue,
 		(float64(available)-float64(usable))/(float64(available)/float64(100)),
@@ -1586,14 +1580,14 @@ func CollectDomainVCPUInfo(ch chan<- prometheus.Metric, l *libvirt.Libvirt, doma
 			switch true {
 			case current.MatchString(param.Field):
 				metric_value := param.Value.I.(uint32)
-				ch <- prometheus.MustNewConstMetric(
+				ch <- domain.metric(
 					libvirtDomainVCPUStatsCurrent,
 					prometheus.GaugeValue,
 					float64(metric_value),
 					promLabels...)
 			case maximum.MatchString(param.Field):
 				metric_value := param.Value.I.(uint32)
-				ch <- prometheus.MustNewConstMetric(
+				ch <- domain.metric(
 					libvirtDomainVCPUStatsMaximum,
 					prometheus.GaugeValue,
 					float64(metric_value),
@@ -1605,28 +1599,28 @@ func CollectDomainVCPUInfo(ch chan<- prometheus.Metric, l *libvirt.Libvirt, doma
 				switch match[2] {
 				case "state":
 					metric_value := param.Value.I.(int32)
-					ch <- prometheus.MustNewConstMetric(
+					ch <- domain.metric(
 						libvirtDomainVCPUStatsState,
 						prometheus.GaugeValue,
 						float64(metric_value),
 						promVCPULabels...)
 				case "time":
 					metric_value := param.Value.I.(uint64)
-					ch <- prometheus.MustNewConstMetric(
+					ch <- domain.metric(
 						libvirtDomainVCPUStatsTime,
 						prometheus.CounterValue,
 						float64(metric_value)/1e9,
 						promVCPULabels...)
 				case "wait":
 					metric_value := param.Value.I.(uint64)
-					ch <- prometheus.MustNewConstMetric(
+					ch <- domain.metric(
 						libvirtDomainVCPUStatsWait,
 						prometheus.CounterValue,
 						float64(metric_value)/1e9,
 						promVCPULabels...)
 				case "delay":
 					metric_value := param.Value.I.(uint64)
-					ch <- prometheus.MustNewConstMetric(
+					ch <- domain.metric(
 						libvirtDomainVCPUStatsDelay,
 						prometheus.CounterValue,
 						float64(metric_value)/1e9,
@@ -1705,98 +1699,12 @@ func (e *LibvirtExporter) Describe(ch chan<- *prometheus.Desc) {
 	ch <- libvirtVersionsInfoDesc
 	ch <- libvirtDomainNumbers
 
-	ch <- libvirtDomainInfoDesc
-	ch <- libvirtDomainOpenstackInfoDesc
-
-	//domain info
-	ch <- libvirtDomainState
-	ch <- libvirtDomainInfoMaxMemDesc
-	ch <- libvirtDomainInfoMemoryDesc
-	ch <- libvirtDomainInfoNrVirtCpuDesc
-	ch <- libvirtDomainInfoCpuTimeDesc
-
-	//domain block
-	ch <- libvirtDomainBlockStatsInfo
-	ch <- libvirtDomainBlockStatsRdBytesDesc
-	ch <- libvirtDomainBlockStatsRdReqDesc
-	ch <- libvirtDomainBlockStatsWrBytesDesc
-	ch <- libvirtDomainBlockStatsWrReqDesc
-	ch <- libvirtDomainBlockRdTotalTimeSecondsDesc
-	ch <- libvirtDomainBlockWrTotalTimesDesc
-	ch <- libvirtDomainBlockFlushReqDesc
-	ch <- libvirtDomainBlockFlushTotalTimeSecondsDesc
-	ch <- libvirtDomainBlockCapacityBytesDesc
-	ch <- libvirtDomainBlockBlkDevIotuneEnabled
-	ch <- libvirtDomainBlockBlkDevIotuneTotalBytesSec
-	ch <- libvirtDomainBlockBlkDevIotuneReadBytesSec
-	ch <- libvirtDomainBlockBlkDevIotuneWriteBytesSec
-	ch <- libvirtDomainBlockBlkDevIotuneTotalIopsSec
-	ch <- libvirtDomainBlockBlkDevIotuneReadIopsSec
-	ch <- libvirtDomainBlockBlkDevIotuneWriteIopsSec
-	ch <- libvirtDomainBlockBlkDevIotuneTotalBytesSecMax
-	ch <- libvirtDomainBlockBlkDevIotuneReadBytesSecMax
-	ch <- libvirtDomainBlockBlkDevIotuneWriteBytesSecMax
-	ch <- libvirtDomainBlockBlkDevIotuneTotalIopsSecMax
-	ch <- libvirtDomainBlockBlkDevIotuneReadIopsSecMax
-	ch <- libvirtDomainBlockBlkDevIotuneWriteIopsSecMax
-	ch <- libvirtDomainBlockBlkDevIotuneTotalBytesSecMaxLength
-	ch <- libvirtDomainBlockBlkDevIotuneReadBytesSecMaxLength
-	ch <- libvirtDomainBlockBlkDevIotuneWriteBytesSecMaxLength
-	ch <- libvirtDomainBlockBlkDevIotuneTotalIopsSecMaxLength
-	ch <- libvirtDomainBlockBlkDevIotuneReadIopsSecMaxLength
-	ch <- libvirtDomainBlockBlkDevIotuneWriteIopsSecMaxLength
-	ch <- libvirtDomainBlockBlkDevIotuneSizeIopsSec
-
-	//domain interface
-	ch <- libvirtDomainInterfaceInfo
-	ch <- libvirtDomainInterfaceRxBytesDesc
-	ch <- libvirtDomainInterfaceRxPacketsDesc
-	ch <- libvirtDomainInterfaceRxErrsDesc
-	ch <- libvirtDomainInterfaceRxDropDesc
-	ch <- libvirtDomainInterfaceTxBytesDesc
-	ch <- libvirtDomainInterfaceTxPacketsDesc
-	ch <- libvirtDomainInterfaceTxErrsDesc
-	ch <- libvirtDomainInterfaceTxDropDesc
-
-	//domain job
-	ch <- libvirtDomainJobTypeDesc
-	ch <- libvirtDomainJobTimeElapsedDesc
-	ch <- libvirtDomainJobTimeRemainingDesc
-	ch <- libvirtDomainJobDataTotalDesc
-	ch <- libvirtDomainJobDataProcessedDesc
-	ch <- libvirtDomainJobDataRemainingDesc
-	ch <- libvirtDomainJobMemTotalDesc
-	ch <- libvirtDomainJobMemProcessedDesc
-	ch <- libvirtDomainJobMemRemainingDesc
-	ch <- libvirtDomainJobFileTotalDesc
-	ch <- libvirtDomainJobFileProcessedDesc
-	ch <- libvirtDomainJobFileRemainingDesc
-
-	//domain mem stat
-	ch <- libvirtDomainMemoryStatsCurrentBalloonBytesDesc
-	ch <- libvirtDomainMemoryStatsMaximumBytesDesc
-	ch <- libvirtDomainMemoryStatsSwapInBytesDesc
-	ch <- libvirtDomainMemoryStatsSwapOutBytesDesc
-	ch <- libvirtDomainMemoryStatsMajorFaultTotalDesc
-	ch <- libvirtDomainMemoryStatsMinorFaultTotalDesc
-	ch <- libvirtDomainMemoryStatsUnusedBytesDesc
-	ch <- libvirtDomainMemoryStatsAvailableInBytesDesc
-	ch <- libvirtDomainMemoryStatsUsableBytesDesc
-	ch <- libvirtDomainMemoryStatsLastUpdateDesc
-	ch <- libvirtDomainMemoryStatsDiskCachesBytesDesc
-	ch <- libvirtDomainMemoryStatsHugeTLBPageAllocTotalDesc
-	ch <- libvirtDomainMemoryStatsHugeTLBPageFailTotalDesc
-	ch <- libvirtDomainMemoryStatsRssBytesDesc
-
-	//domain vcpu stats
-	ch <- libvirtDomainVCPUStatsCurrent
-	ch <- libvirtDomainVCPUStatsMaximum
-	ch <- libvirtDomainVCPUStatsState
-	ch <- libvirtDomainVCPUStatsTime
-	ch <- libvirtDomainVCPUStatsWait
-	ch <- libvirtDomainVCPUStatsDelay
+	for _, desc := range e.metrics.descs {
+		ch <- desc
+	}
 
 	//storage pool metrics
+	ch <- libvirtPoolTimedOutDesc
 	ch <- libvirtStoragePoolState
 	ch <- libvirtStoragePoolCapacity
 	ch <- libvirtStoragePoolAllocation

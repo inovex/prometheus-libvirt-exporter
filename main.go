@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"strings"
 
 	kingpin "github.com/alecthomas/kingpin/v2"
 	"github.com/digitalocean/go-libvirt"
@@ -36,6 +37,9 @@ func main() {
 		maxConcurrentCollects = kingpin.Flag("exporter.max-concurrent-collects",
 			"Maximum number of concurrent collects (min: 1).",
 		).Default("4").Int()
+		domainLabels = kingpin.Flag("exporter.domain-labels",
+			"Extra labels for VM metrics, disabled by default. Use project_id for OpenStack or a comma-separated list of metadata labels.",
+		).Default("").String()
 	)
 
 	metricsPath := kingpin.Flag(
@@ -64,9 +68,14 @@ func main() {
 	logger.Info("Timeout value", "timeout_value", *timeout)
 	logger.Info("Max concurrent collects", "max_concurrent_collects", *maxConcurrentCollects)
 
-	exporter, err := exporter.NewLibvirtExporter(*libvirtURI, libvirt.ConnectURI(*driver), logger, *timeout, *maxConcurrentCollects)
+	var labels []string
+	if *domainLabels != "" {
+		labels = strings.Split(*domainLabels, ",")
+	}
+	exporter, err := exporter.NewLibvirtExporter(*libvirtURI, libvirt.ConnectURI(*driver), logger, *timeout, *maxConcurrentCollects, labels...)
 	if err != nil {
-		panic(err)
+		logger.Error("Invalid exporter configuration", "err", err)
+		os.Exit(1)
 	}
 	prometheus.MustRegister(exporter)
 
