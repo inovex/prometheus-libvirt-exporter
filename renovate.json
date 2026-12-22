@@ -4,6 +4,7 @@
     "config:recommended",
     "security:gomodIndirectSecurityUpdates"
   ],
+  "postUpdateOptions": ["gomodTidy"],
   "packageRules": [
     {
       "description": "Group all non-major Go module updates into a single PR",
