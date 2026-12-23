@@ -18,12 +18,12 @@ import (
 // hostNUMATopology maps the ID of each host CPU to the ID of its NUMA node.
 type hostNUMATopology map[int]int
 
-// numaCell is a guest NUMA cell and the host NUMA nodes its memory is bound to.
+// numaCell is a guest NUMA cell and the memory policy configured for it.
 type numaCell struct {
 	id          int
-	memoryBytes uint64
+	memoryBytes uint64 // initial memory, without memory devices
 	mode        string
-	hostNodes   []int // empty if the memory is not bound
+	hostNodes   []int // empty if no host nodes are configured
 }
 
 // parseHostNUMATopology extracts the NUMA topology from the libvirt capabilities XML.
@@ -140,6 +140,7 @@ func memoryBytes(value uint64, unit string) (uint64, error) {
 
 // domainNUMACells returns the guest NUMA cells of a domain.
 // A domain without a guest NUMA topology is treated as a single cell 0 with all of its memory.
+// Memory devices such as DIMMs are not included, as they can override the memory policy of their cell.
 func domainNUMACells(domain libvirt_schema.Domain) ([]numaCell, error) {
 	schemaCells := domain.CPU.NUMA.Cells
 	if len(schemaCells) == 0 {
@@ -173,13 +174,28 @@ func domainNUMACells(domain libvirt_schema.Domain) ([]numaCell, error) {
 	return cells, nil
 }
 
-// getHostNUMATopology retrieves the NUMA topology of the host from libvirt.
-func getHostNUMATopology(l *libvirt.Libvirt) (hostNUMATopology, error) {
-	capabilities, err := l.ConnectGetCapabilities()
-	if err != nil {
-		return nil, fmt.Errorf("failed to ConnectGetCapabilities: %w", err)
+// getHostNUMATopology retrieves the NUMA topology of the host with the given ConnectGetCapabilities call.
+func getHostNUMATopology(connectGetCapabilities func() (string, error), timeout time.Duration) (hostNUMATopology, error) {
+	type capabilitiesResult struct {
+		capabilities string
+		err          error
 	}
-	return parseHostNUMATopology(capabilities)
+	chRes := make(chan capabilitiesResult, 1)
+	go func() {
+		var res capabilitiesResult
+		res.capabilities, res.err = connectGetCapabilities()
+		chRes <- res
+	}()
+
+	select {
+	case res := <-chRes:
+		if res.err != nil {
+			return nil, fmt.Errorf("failed to ConnectGetCapabilities: %w", res.err)
+		}
+		return parseHostNUMATopology(res.capabilities)
+	case <-time.After(timeout):
+		return nil, fmt.Errorf("call to ConnectGetCapabilities has timed out")
+	}
 }
 
 // CollectDomainNUMAInfo collects the NUMA placement of the memory and the vCPUs of a domain.
@@ -205,7 +221,7 @@ func CollectDomainNUMAInfo(ch chan<- prometheus.Metric, l *libvirt.Libvirt, doma
 	chRes := make(chan vcpusResult, 1)
 	go func() {
 		var res vcpusResult
-		// Only online vCPUs are returned, along with the CPU affinity of their threads.
+		// The CPU affinity is the one of the vCPU threads, not the one configured in the domain XML.
 		res.vcpus, res.cpuMaps, res.err = l.DomainGetVcpus(domain.libvirtDomain, int32(maxVCPUs), int32(mapLen))
 		chRes <- res
 	}()
@@ -246,6 +262,10 @@ func collectVCPUHostNodes(ch chan<- prometheus.Metric, domainName string, topolo
 	for i, vcpu := range vcpus {
 		if len(cpuMaps) < (i+1)*mapLen {
 			return
+		}
+		// QEMU leaves out offline vCPUs, but other drivers such as Xen return them.
+		if libvirt.VCPUState(vcpu.State) == libvirt.VCPUOffline {
+			continue
 		}
 		for _, node := range topology.nodes(cpuMaps[i*mapLen : (i+1)*mapLen]) {
 			ch <- prometheus.MustNewConstMetric(

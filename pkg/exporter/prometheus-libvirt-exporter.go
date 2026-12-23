@@ -452,12 +452,12 @@ var (
 		nil)
 	libvirtDomainNUMACellMemoryBytesDesc = prometheus.NewDesc(
 		prometheus.BuildFQName(namespace, "domain_numa_cell", "memory_bytes"),
-		"Configured memory of the guest NUMA cell, in bytes. Domains without a guest NUMA topology have a single cell 0.",
+		"Configured initial memory of the guest NUMA cell, in bytes, without memory devices such as DIMMs. Domains without a guest NUMA topology have a single cell 0.",
 		[]string{"domain", "cell"},
 		nil)
 	libvirtDomainNUMACellHostNodeInfoDesc = prometheus.NewDesc(
 		prometheus.BuildFQName(namespace, "domain_numa_cell", "host_node_info"),
-		"Host NUMA nodes the memory of the guest NUMA cell is bound to. Not emitted when the memory is not bound.",
+		"Host NUMA nodes in the memory policy configured for the guest NUMA cell. Not emitted when no nodes are configured.",
 		[]string{"domain", "cell", "node", "mode"},
 		nil)
 
@@ -664,7 +664,7 @@ func CollectFromLibvirt(ch chan<- prometheus.Metric, uri string, driver libvirt.
 	}
 
 	// a missing host topology only affects the NUMA metrics of the vCPUs
-	hostTopology, err := getHostNUMATopology(l)
+	hostTopology, err := getHostNUMATopology(l.ConnectGetCapabilities, timeout)
 	if err != nil {
 		logger.Warn("failed to get host NUMA topology", "msg", err)
 	}

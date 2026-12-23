@@ -2,8 +2,10 @@ package exporter
 
 import (
 	"encoding/xml"
+	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/digitalocean/go-libvirt"
 	"github.com/inovex/prometheus-libvirt-exporter/libvirt_schema"
@@ -71,6 +73,21 @@ func TestHostNUMATopology(t *testing.T) {
 
 	assert.Equal(t, 1, hostNUMATopology{7: 0}.cpuMapLen())
 	assert.Equal(t, 2, hostNUMATopology{8: 0}.cpuMapLen())
+}
+
+func TestGetHostNUMATopology(t *testing.T) {
+	topology, err := getHostNUMATopology(func() (string, error) { return testCapabilities, nil }, time.Minute)
+	require.NoError(t, err)
+	assert.Len(t, topology, 10)
+
+	errCall := errors.New("call failed")
+	_, err = getHostNUMATopology(func() (string, error) { return "", errCall }, time.Minute)
+	assert.ErrorIs(t, err, errCall)
+
+	block := make(chan struct{})
+	defer close(block)
+	_, err = getHostNUMATopology(func() (string, error) { <-block; return testCapabilities, nil }, time.Millisecond)
+	assert.ErrorContains(t, err, "timed out")
 }
 
 func TestParseNodeset(t *testing.T) {
@@ -169,6 +186,25 @@ libvirt_domain_numa_cell_host_node_info{cell="0",domain="vm",mode="strict",node=
 `,
 		},
 		{
+			name: "memory devices are not included",
+			domain: `
+  <memory unit='KiB'>12582912</memory>
+  <cpu><numa><cell id='0' cpus='0-1' memory='8388608' unit='KiB'/></numa></cpu>
+  <numatune><memnode cellid='0' mode='strict' nodeset='0'/></numatune>
+  <devices>
+    <memory model='dimm'>
+      <source><nodemask>1</nodemask></source>
+      <target><size unit='KiB'>4194304</size><node>0</node></target>
+    </memory>
+  </devices>`,
+			wantMemory: `
+libvirt_domain_numa_cell_memory_bytes{cell="0",domain="vm"} 8.589934592e+09
+`,
+			wantInfo: `
+libvirt_domain_numa_cell_host_node_info{cell="0",domain="vm",mode="strict",node="0"} 1
+`,
+		},
+		{
 			name:       "not bound",
 			domain:     guestCells,
 			wantMemory: guestCellsMemory,
@@ -186,10 +222,10 @@ libvirt_domain_numa_cell_host_node_info{cell="0",domain="vm",mode="strict",node=
 			require.NoError(t, err)
 
 			want := `
-# HELP libvirt_domain_numa_cell_memory_bytes Configured memory of the guest NUMA cell, in bytes. Domains without a guest NUMA topology have a single cell 0.
+# HELP libvirt_domain_numa_cell_memory_bytes Configured initial memory of the guest NUMA cell, in bytes, without memory devices such as DIMMs. Domains without a guest NUMA topology have a single cell 0.
 # TYPE libvirt_domain_numa_cell_memory_bytes gauge` + tc.wantMemory
 			if tc.wantInfo != "" {
-				want += `# HELP libvirt_domain_numa_cell_host_node_info Host NUMA nodes the memory of the guest NUMA cell is bound to. Not emitted when the memory is not bound.
+				want += `# HELP libvirt_domain_numa_cell_host_node_info Host NUMA nodes in the memory policy configured for the guest NUMA cell. Not emitted when no nodes are configured.
 # TYPE libvirt_domain_numa_cell_host_node_info gauge` + tc.wantInfo
 			}
 			collector := collectorFunc(func(ch chan<- prometheus.Metric) { collectNUMACells(ch, "vm", cells) })
@@ -202,10 +238,15 @@ func TestCollectVCPUHostNodes(t *testing.T) {
 	topology, err := parseHostNUMATopology(testCapabilities)
 	require.NoError(t, err)
 
-	// vCPU 1 is offline and therefore not part of the result.
-	vcpus := []libvirt.VcpuInfo{{Number: 0}, {Number: 2}, {Number: 3}}
+	vcpus := []libvirt.VcpuInfo{
+		{Number: 0, State: int32(libvirt.VCPURunning)},
+		{Number: 1, State: int32(libvirt.VCPUOffline)},
+		{Number: 2, State: int32(libvirt.VCPUBlocked)},
+		{Number: 3, State: int32(libvirt.VCPURunning)},
+	}
 	cpuMaps := []byte{
 		0b00000101, 0, // CPUs 0 and 2
+		0xff, 0b00000011, // all CPUs, but the vCPU is offline
 		0, 0b00000010, // CPU 9
 		0xff, 0b00000011, // all CPUs
 	}
