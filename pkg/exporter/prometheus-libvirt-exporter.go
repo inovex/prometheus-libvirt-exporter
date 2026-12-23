@@ -444,6 +444,23 @@ var (
 		[]string{"domain", "vcpu"},
 		nil)
 
+	// domain numa placement
+	libvirtDomainVCPUHostNUMANodeInfoDesc = prometheus.NewDesc(
+		prometheus.BuildFQName(namespace, "domain_vcpu", "host_numa_node_info"),
+		"Host NUMA nodes the vCPU is allowed to run on, based on its CPU affinity.",
+		[]string{"domain", "vcpu", "node"},
+		nil)
+	libvirtDomainNUMACellMemoryBytesDesc = prometheus.NewDesc(
+		prometheus.BuildFQName(namespace, "domain_numa_cell", "memory_bytes"),
+		"Configured memory of the guest NUMA cell, in bytes. Domains without a guest NUMA topology have a single cell 0.",
+		[]string{"domain", "cell"},
+		nil)
+	libvirtDomainNUMACellHostNodeInfoDesc = prometheus.NewDesc(
+		prometheus.BuildFQName(namespace, "domain_numa_cell", "host_node_info"),
+		"Host NUMA nodes the memory of the guest NUMA cell is bound to. Not emitted when the memory is not bound.",
+		[]string{"domain", "cell", "node", "mode"},
+		nil)
+
 	// storage pool stats
 	libvirtStoragePoolState = prometheus.NewDesc(
 		prometheus.BuildFQName(namespace, "storage_pool", "state"),
@@ -525,6 +542,7 @@ type domainMeta struct {
 
 	libvirtDomain libvirt.Domain
 	libvirtSchema libvirt_schema.Domain
+	hostTopology  hostNUMATopology
 }
 
 // LibvirtExporter implements a Prometheus exporter for libvirt state.
@@ -643,6 +661,15 @@ func CollectFromLibvirt(ch chan<- prometheus.Metric, uri string, driver libvirt.
 	if err != nil {
 		logger.Error("failed to retrieve domains from Libvirt", "msg", err)
 		return err
+	}
+
+	// a missing host topology only affects the NUMA metrics of the vCPUs
+	hostTopology, err := getHostNUMATopology(l)
+	if err != nil {
+		logger.Warn("failed to get host NUMA topology", "msg", err)
+	}
+	for idx := range domains {
+		domains[idx].hostTopology = hostTopology
 	}
 
 	// set the number of domains metric
@@ -823,7 +850,7 @@ func CollectDomain(ch chan<- prometheus.Metric, l *libvirt.Libvirt, domain domai
 		return nil, false
 	}
 
-	for _, collectFunc := range []collectFunc{CollectDomainBlockDeviceInfo, CollectDomainNetworkInfo, CollectDomainJobInfo, CollectDomainMemoryStatInfo, CollectDomainVCPUInfo} {
+	for _, collectFunc := range []collectFunc{CollectDomainBlockDeviceInfo, CollectDomainNetworkInfo, CollectDomainJobInfo, CollectDomainMemoryStatInfo, CollectDomainVCPUInfo, CollectDomainNUMAInfo} {
 		if err, hasTimedOut = collectFunc(ch, l, domain, promLabels, logger, timeout); err != nil {
 			logger.Error("failed to collect some domain info", "domain", domain.libvirtDomain.Name, "msg", err)
 			return err, hasTimedOut
@@ -1795,6 +1822,11 @@ func (e *LibvirtExporter) Describe(ch chan<- *prometheus.Desc) {
 	ch <- libvirtDomainVCPUStatsTime
 	ch <- libvirtDomainVCPUStatsWait
 	ch <- libvirtDomainVCPUStatsDelay
+
+	//domain numa placement
+	ch <- libvirtDomainVCPUHostNUMANodeInfoDesc
+	ch <- libvirtDomainNUMACellMemoryBytesDesc
+	ch <- libvirtDomainNUMACellHostNodeInfoDesc
 
 	//storage pool metrics
 	ch <- libvirtStoragePoolState
