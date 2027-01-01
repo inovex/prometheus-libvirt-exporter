@@ -8,6 +8,45 @@ type Domain struct {
 	UUID       string     `xml:"uuid"`
 	Metadata   Metadata   `xml:"metadata"`
 	OSMetadata OSMetadata `xml:"os"`
+	Memory     Memory     `xml:"memory"`
+	VCPU       uint       `xml:"vcpu"`
+	CPU        CPU        `xml:"cpu"`
+	NUMATune   NUMATune   `xml:"numatune"`
+}
+
+type Memory struct {
+	Unit  string `xml:"unit,attr"`
+	Value uint64 `xml:",chardata"`
+}
+
+type CPU struct {
+	NUMA NUMA `xml:"numa"`
+}
+
+type NUMA struct {
+	Cells []NUMACell `xml:"cell"`
+}
+
+type NUMACell struct {
+	ID     int    `xml:"id,attr"`
+	Memory uint64 `xml:"memory,attr"`
+	Unit   string `xml:"unit,attr"`
+}
+
+type NUMATune struct {
+	Memory   NUMATuneMemory    `xml:"memory"`
+	MemNodes []NUMATuneMemNode `xml:"memnode"`
+}
+
+type NUMATuneMemory struct {
+	Mode    string `xml:"mode,attr"`
+	Nodeset string `xml:"nodeset,attr"`
+}
+
+type NUMATuneMemNode struct {
+	CellID  int    `xml:"cellid,attr"`
+	Mode    string `xml:"mode,attr"`
+	Nodeset string `xml:"nodeset,attr"`
 }
 
 type Metadata struct {
